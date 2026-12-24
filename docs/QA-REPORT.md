@@ -57,3 +57,63 @@
 - [x] Casos de fronteira, entradas malformadas e cenários de erro (`400`, `401`, `403`, `404`, `405`, `415`, `500`) cobertos.
 - [x] Suíte executada integralmente via `mvn -f backend/pom.xml test` com **100% de aprovação** (`13/13`, 0 falhas, 0 erros, 0 ignorados).
 - [x] `docs/QA-REPORT.md` registrado com comando executado, total de testes, matriz de cobertura e observações.
+
+---
+
+## T-02 — Migrations Flyway (`V1` e `V2`) e Teste de Integração com Testcontainers
+
+- **Data:** 2026-12-24
+- **Requisitos:** `RF-04`, `RNF-06`, `RNF-07`, `RNF-08`, `RNF-10`, `CA-06` (Modo: `Teste Pós-Implementação`)
+- **Ressalvas de `docs/REVIEW.md` cobertas:** `M-02` (asserção explícita do nome da constraint PostgreSQL via `PSQLException`), `M-03` (verificação da definição completa dos índices em `pg_indexes.indexdef`) e lacunas de borda `S-06`.
+
+### 1. Execução da Suíte de Testes
+
+- **Comando executado:** `mvn -f backend/pom.xml test`
+- **Ambiente:** Java 21.0.2, Spring Boot 3.4.3, Maven Surefire 3.5.2, Testcontainers (`postgres:16-alpine`, PostgreSQL 16.16)
+- **Saída real:**
+  ```text
+  [INFO] Running com.finora.FinoraApplicationBootstrapTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0
+  [INFO] Running com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 44.05 s -- in com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO]
+  [INFO] Results:
+  [INFO]
+  [INFO] Tests run: 25, Failures: 0, Errors: 0, Skipped: 0
+  [INFO] BUILD SUCCESS
+  [INFO] Total time:  01:00 min
+  ```
+
+### 2. Matriz de Validação do DoD (`T-02`) e Ressalvas de Review
+
+| Critério do DoD / Ressalva | Cobertura em `FlywayMigrationIT` | Evidência / Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| Flyway aplica `V1` e `V2` limpos em PostgreSQL 16 real via Testcontainers (`CA-06`, `RNF-10`) | `flywayAppliesV1AndV2AndCreatesAllDomainTables` | `flyway_schema_history` registra versões `["1", "2"]` com `success = TRUE` em PostgreSQL 16.16; cria as 5 tabelas de domínio (`users`, `refresh_tokens`, `categories`, `transactions`, `idempotency_keys`). | **PASS** |
+| Precisão monetária `NUMERIC(19,4)` e soft delete `deleted_at TIMESTAMPTZ` (`RNF-06`, `RNF-08`) | `transactionsColumnsMatchNumericPrecisionAndSoftDeleteMetadata`, `transactionsTablePreservesNumericPrecisionSoftDeleteAndCategoryRestrict` | Valida `numeric(19,4)` no schema e persistência exata (`12345.6789`, `scale = 4`), `deleted_at` nulo -> preenchido em soft delete e `fk_transactions_category` (`ON DELETE RESTRICT`). | **PASS** |
+| **Ressalva `M-03`:** Validação completa dos 8 índices compostos e parciais em `pg_indexes.indexdef` (`RNF-08`) | `expectedCompositeAndPartialIndexesMatchDefinition` | Consulta `pg_indexes.indexdef` e valida unicidade (`CREATE UNIQUE INDEX`), tabela alvo, colunas/ordem `DESC` e predicados parciais (`WHERE (user_id IS NULL)`, `WHERE (user_id IS NOT NULL)`, `WHERE (revoked_at IS NULL)`, `WHERE (deleted_at IS NULL)`) para todos os 8 índices. | **PASS** |
+| `V2` popula exatamente 8 categorias de sistema determinísticas e idempotentes (`RF-04`) | `v2SeedsAllEightSystemCategoriesWithExpectedMetadata`, `v2SeedIsIdempotentWhenReexecuted` | Valida os 8 UUIDs fixos, nomes UTF-8, slugs, tipos (`EXPENSE`/`INCOME`/`BOTH`), `icon_key`, `is_system = TRUE` e reexecução direta do SQL de `V2` retornando `0` linhas inseridas e mantendo contagem `= 8`. | **PASS** |
+| **Ressalva `M-02`:** Rejeição de violações `CHECK`/`UNIQUE`/`FK` validando o nome exato da constraint PostgreSQL (`RNF-06`, `RNF-07`, `CA-06`) | `usersTableEnforcesUniqueEmailConstraint`, `categoriesTableEnforcesCheckAndPartialUniqueSlugConstraints`, `transactionsTableEnforcesAmountTypeAndCurrencyCheckConstraints`, `transactionsTablePreservesNumericPrecisionSoftDeleteAndCategoryRestrict`, `idempotencyKeysTableEnforcesUniqueUserKeyStatusCheckAndJsonbResponse`, `refreshTokensTableEnforcesUniqueHashAndSetNullOnReplacement` | Helper `assertConstraintViolation` valida `DataIntegrityViolationException` + `PSQLException.getServerErrorMessage().getConstraint()` exato para: `uq_users_email`, `chk_categories_type`, `chk_categories_system_owner` (ambos ramos), `uq_categories_system_slug`, `uq_categories_user_slug`, `chk_transactions_amount_positive` (`0`, `-0.0001`, `-5.00`), `chk_transactions_type`, `chk_transactions_currency`, `fk_transactions_category`, `uq_idempotency_user_key`, `chk_idempotency_status` e `uq_refresh_tokens_token_hash`. | **PASS** |
+| Fronteira positiva mínima em `transactions.amount` (`RNF-06`) | `transactionsTableEnforcesAmountTypeAndCurrencyCheckConstraints` | Valida persistência de `0.0001` (menor valor positivo suportado por `NUMERIC(19,4)`) enquanto `0` e `-0.0001` são rejeitados por `chk_transactions_amount_positive`. | **PASS** |
+| Escopo composto de `idempotency_keys` e persistência de `JSONB` (`RNF-07`, `S-06`) | `idempotencyKeysTableEnforcesUniqueUserKeyStatusCheckAndJsonbResponse` | Valida que dois usuários distintos podem usar o mesmo `idempotency_key` UUID, rejeita duplicidade no mesmo usuário (`uq_idempotency_user_key`) e valida persistência de `response_status` e `response_body` (`JSONB`). | **PASS** |
+| Políticas `ON DELETE CASCADE` e `ON DELETE SET NULL` (`S-06`) | `refreshTokensTableEnforcesUniqueHashAndSetNullOnReplacement`, `deletingUserCascadesOwnedRecordsAndPreservesSystemCategories` | Valida `SET NULL` em `replaced_by_token_id` e `CASCADE` em `categories` (custom), `refresh_tokens`, `transactions` e `idempotency_keys` preservando as 8 categorias de sistema. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em `backend/src/test/`)
+
+1. **`backend/src/test/java/com/finora/infrastructure/persistence/FlywayMigrationIT.java`:**
+   - **M-02:** Adicionado helper `assertConstraintViolation(ThrowingCallable, String)` que valida o nome exato da constraint via `PSQLException.getServerErrorMessage().getConstraint()` em todas as asserções de violação `CHECK`, `UNIQUE` e `FK` (eliminando risco de falso positivo por `DataIntegrityViolationException` genérica).
+   - **M-03:** Substituído `expectedCompositeAndPartialIndexesExist` por `expectedCompositeAndPartialIndexesMatchDefinition`, inspecionando `pg_indexes.indexdef` para validar unicidade, colunas/ordenação `DESC` e predicados `WHERE` dos 8 índices.
+   - **Casos de borda (`S-06`):** Adicionado `v2SeedIsIdempotentWhenReexecuted`, fronteira `0.0001` vs `-0.0001` em `amount`, compartilhamento da mesma `idempotency_key` por usuários distintos com persistência `JSONB`, e verificação de `ON DELETE CASCADE` para `categories.user_id` preservando as 8 categorias de sistema.
+
+### 4. Riscos e Observações Não Bloqueantes
+
+- **Ressalva `M-01` de `docs/REVIEW.md`:** `backend/src/test/resources/docker-java.properties` mantém `api.version=1.44` (compatibilidade com Docker Engine local). Acompanhamento previsto na `T-14` (CI) para eventual atualização de `testcontainers.version` em `backend/pom.xml` (fora do escopo de escrita do `qa-engineer`).
+- **Regressão `T-01`:** Todos os 13 testes de `FinoraApplicationBootstrapTest` permaneceram verdes junto aos 12 testes de `FlywayMigrationIT` (`25/25`).
+
+### 5. Checklist de Saída do `qa-engineer` (`T-02`)
+
+- [x] Escrita restrita exclusivamente a `backend/src/test/` e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] Todos os critérios do DoD da `T-02` e as ressalvas `M-02` e `M-03` de `docs/REVIEW.md` cobertos por testes automatizados.
+- [x] Suíte completa executada via `mvn -f backend/pom.xml test` com **25 testes, 0 falhas, 0 erros e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` preservado.
+
+Status: APROVADO

@@ -96,3 +96,76 @@ Reavaliados apenas M-01, M-02, M-03 e o bind `127.0.0.1` (S-02). Evidência: lei
 **Observação residual (Sugestão, não bloqueante):** o `mvn test` agora exige que o contexto não dependa de `SPRING_DATASOURCE_PASSWORD`; isso só funciona por causa do perfil `bootstrap-test` (DataSource excluído). Na T-02, o Testcontainers deve fornecer a senha via `@ServiceConnection`/`@DynamicPropertySource`.
 
 **Veredito final mantido: ✅ `APROVADO`.**
+
+
+---
+
+---
+
+# REVIEW — Tarefa `T-02` (Migrations Flyway `V1`/`V2` + Teste de Integração Testcontainers)
+
+- **Revisor:** `code-reviewer` (somente leitura no código; escrita apenas neste arquivo)
+- **Referências:** `docs/SPEC.md` (§7.1–7.2), `docs/TASKS.md` (T-02), `standards/01, 04, 05`, `standards/stacks/stack-backend.md`
+- **Escopo auditado:** `backend/src/main/resources/db/migration/V1__init_schema.sql`, `V2__seed_system_categories.sql`, `backend/src/test/java/com/finora/infrastructure/persistence/FlywayMigrationIT.java`, `backend/src/test/resources/docker-java.properties`, alteração em `backend/pom.xml` (`<includes>` do Surefire)
+- **Evidência:** análise estática completa contra a SPEC. **Não foi possível executar `mvn test`/IT neste ambiente** (binário `docker` ausente no PATH); a aprovação do DoD ("100% verde") deve ser confirmada pelo `developer`/CI com Docker disponível. Encoding do `V2` verificado: UTF-8 sem BOM, acentos íntegros (Flyway lê UTF-8 por padrão).
+
+---
+
+## Veredito: ✅ `APROVADO` (com ressalvas Médias)
+
+Nenhum achado `Crítico`. O schema e o seed são fiéis à SPEC §7.2; as ressalvas Médias afetam a robustez dos testes e a portabilidade para CI (T-14) e não bloqueiam T-02.
+
+---
+
+## Checklist de foco
+
+| Ponto solicitado | Resultado | Evidência |
+| :--- | :--- | :--- |
+| Fidelidade `V1` (tabelas/colunas/tipos) | ✅ OK | 5 tabelas com PK `UUID`, `created_at`/`updated_at` `TIMESTAMPTZ NOT NULL DEFAULT now()`; tamanhos de `VARCHAR`/`CHAR(64)`/`CHAR(3)` idênticos ao DER §7.1; `transactions.amount NUMERIC(19,4)`, `deleted_at TIMESTAMPTZ NULL`; `response_body JSONB`, `response_status SMALLINT`. Sem colunas derivadas (3FN preservada; saldo calculado por agregação). |
+| Políticas `ON DELETE` (6) | ✅ OK | `refresh_tokens.user_id` CASCADE; `replaced_by_token_id` SET NULL; `categories.user_id` CASCADE; `transactions.user_id` CASCADE; `transactions.category_id` RESTRICT; `idempotency_keys.user_id` CASCADE. |
+| `CHECK`/`UNIQUE` | ✅ OK | `uq_users_email`, `uq_refresh_tokens_token_hash`, `uq_idempotency_user_key`, checks de `type`/`status`/`amount > 0`/`currency = 'BRL'`/`chk_categories_system_owner` exatamente como a SPEC. |
+| 8 índices | ✅ OK | `idx_refresh_tokens_family`, `idx_refresh_tokens_user_active` (parcial `revoked_at IS NULL`), 3× `idx_tx_*` (parciais `deleted_at IS NULL`, `DESC` corretos), `idx_idempotency_expires_at`, `uq_categories_system_slug` (parcial `user_id IS NULL`), `uq_categories_user_slug` (parcial `user_id IS NOT NULL`). |
+| Seed `V2` — determinismo | ✅ OK | UUIDs fixos `10000000-0000-4000-8000-00000000000N`; 8 linhas com `name/slug/type/icon_key` idênticos à SPEC; `user_id NULL`, `is_system TRUE` (satisfaz `chk_categories_system_owner`). |
+| Seed `V2` — `ON CONFLICT` | ✅ OK (ver S-01) | `ON CONFLICT DO NOTHING` **sem alvo** cobre qualquer violação de unicidade, incluindo PK e o índice único **parcial** `uq_categories_system_slug`. Funciona; a ressalva é de estratégia (S-01). Importante: um alvo `(slug)` sem predicado **não** casaria com o índice parcial — se for especificar alvo, deve ser `ON CONFLICT (slug) WHERE user_id IS NULL` ou `(id)`. |
+| `FlywayMigrationIT` — apenas `JdbcClient` | ✅ OK | Nenhum `JdbcTemplate`/EntityManager/JPA; SQL 100% parametrizado nomeado; `countRowsForUser` usa `switch` com allow-list (sem concatenação de identificador). |
+| `FlywayMigrationIT` — isolamento | ✅ OK (ver S-05) | Sem `@ActiveProfiles` (não herda o perfil `test` que desliga DataSource — M-01 da T-01 respeitado); `@AfterEach` remove `users` (CASCADE limpa tokens/tx/idempotência/categorias custom) e preserva o seed; e-mails únicos por teste. |
+| `docker-java.properties` / `<includes>` p/ CI | ⚠️ Ressalva | Ver M-01 e S-04. |
+
+---
+
+## 🔴 Crítico
+
+Nenhum.
+
+## 🟠 Médio
+
+### M-01 — `api.version=1.44` fixo é um *workaround* global que mascara a causa e pode quebrar a CI (T-14)
+- **Local:** `backend/src/test/resources/docker-java.properties`
+- **Problema:** o pin força toda execução de teste a falar API 1.44. Em `ubuntu-latest` do GitHub Actions (Docker 28.x, API ≥ 1.49, mínimo 1.24) funciona, mas: (a) falha em engines com API máxima < 1.44 (Docker < 25, runners self-hosted/WSL antigos); (b) o motivo real é a incompatibilidade do Testcontainers 1.20.x (gerenciado pelo Boot 3.4.3) com Docker Engine 29+ (que eleva a API mínima); o pin esconde isso em vez de corrigi-lo; (c) quando a CI for atualizada, o arquivo pode ficar defasado sem sinalização.
+- **Recomendação:** preferir atualizar o Testcontainers (`<testcontainers.version>` ≥ 1.21.x, que corrige a negociação de versão com Docker 29, ou 2.x) e remover o arquivo; se mantido, documentar no `README`/T-14 e registrar uma tarefa para removê-lo. Alternativa sem alterar código: `DOCKER_API_VERSION` via env no workflow, mantendo o repo livre do pin.
+
+### M-02 — Asserções genéricas (`DataIntegrityViolationException`) permitem falso-positivo de constraint
+- **Local:** `FlywayMigrationIT` (todos os `assertThatThrownBy`)
+- **Problema:** FK, NOT NULL, tipo/tamanho ou qualquer `CHECK`/`UNIQUE` produzem a mesma exceção. Ex.: se `chk_transactions_currency` fosse removida, o caso `"USD"` ainda poderia falhar por outro motivo (ex.: futura coluna NOT NULL) e o teste continuaria verde. O DoD pede "rejeição de violações de `CHECK`/`UNIQUE`" — a cobertura real fica não comprovada.
+- **Recomendação:** assertar o nome da constraint, p.ex. `.hasMessageContaining("chk_transactions_currency")` ou extrair `PSQLException.getServerErrorMessage().getConstraint()` e comparar (`uq_users_email`, `chk_categories_type`, `chk_categories_system_owner` ×2, `uq_categories_system_slug`, `uq_categories_user_slug`, `chk_transactions_*`, `uq_idempotency_user_key`, `chk_idempotency_status`, `uq_refresh_tokens_token_hash`). Um helper `assertConstraintViolation(Runnable, String constraintName)` resolve em um ponto.
+
+### M-03 — Teste de índices valida só o **nome**, não a definição (parcial/ordem/DESC)
+- **Local:** `expectedCompositeAndPartialIndexesExist`
+- **Problema:** um índice com o mesmo nome, mas sem o predicado parcial ou com colunas trocadas passaria. Os predicados (`deleted_at IS NULL`, `revoked_at IS NULL`, `user_id IS [NOT] NULL`) são o que sustenta anti-IDOR/performance e a unicidade de slug de sistema.
+- **Recomendação:** consultar `pg_indexes.indexdef` e assertar fragmentos (`WHERE (deleted_at IS NULL)`, `(user_id, occurred_at DESC, created_at DESC)`, `UNIQUE`...). O comportamento de `uq_categories_*` já é coberto indiretamente pelos testes de duplicidade; os 5 índices não-únicos não são.
+
+## 🟡 Sugestão
+
+- **S-01 — Estratégia de `ON CONFLICT`:** `DO NOTHING` sem alvo engole *qualquer* conflito, inclusive um `slug` igual com `id` diferente (deriva silenciosa se alguém já tiver criado o slug de sistema manualmente). Considerar `ON CONFLICT (id) DO NOTHING` para que conflito de slug com id distinto falhe alto. A SPEC/TASKS pedem apenas `ON CONFLICT DO NOTHING`, então a forma atual é conforme; a mudança exigiria atualizar a SPEC.
+- **S-02 — E-mail em lowercase só por convenção:** SPEC diz "sempre salvo em lowercase", mas o banco não impõe. Considerar `CONSTRAINT chk_users_email_lowercase CHECK (email = lower(email))` (defesa em profundidade para T-03/T-04) — exigiria atualizar a SPEC.
+- **S-03 — Índices de FK ausentes:** `refresh_tokens.replaced_by_token_id` (varredura sequencial no `SET NULL`) e `transactions.category_id` isolado (checagem do `RESTRICT` ao excluir categoria; os índices compostos começam por `user_id`). Irrelevante no volume MVP; registrar como dívida.
+- **S-04 — `<includes>` do Surefire:** a lista explícita substitui os padrões default e **remove** `**/Test*.java` e `**/*TestCase.java`. Adicionar `**/Test*.java` ou remover os dois `include`s redundantes (`*Test`, `*Tests`) mantendo só o que acrescenta (`**/*IT.java`). Para a T-14: `*IT` rodando no `test` (Surefire) satisfaz o DoD ("`mvn test` sobe PostgreSQL"), mas o runner precisa de Docker; o ideal é separar via Failsafe/`verify` quando a suíte crescer, mantendo unitários rápidos.
+- **S-05 — Escalabilidade do teste:** cada futura IT (T-03+) criaria um contêiner novo. Extrair uma base abstrata/`@TestConfiguration` com contêiner singleton (`@ServiceConnection`) e mover o `@DynamicPropertySource` da senha para lá. Além disso, `containsExactly` no seed é frágil quando migrações futuras adicionarem categorias de sistema; filtrar pelos 8 IDs fixos.
+- **S-06 — Lacunas de cobertura:** `ON DELETE CASCADE` de `categories.user_id`; mesma `idempotency_key` para usuários distintos (deve ser permitida); `chk_categories_type` já coberto, mas `idempotency_keys.response_*` nulos/JSONB não exercitados; idempotência do `V2` (reexecutar o INSERT e verificar `count = 8`) não é testada diretamente — apenas o resultado final.
+- **S-07 — `updated_at`:** sem *trigger*, o valor depende de cada `UPDATE` do repositório (T-03+). Documentar o contrato na T-03.
+
+---
+
+## Conclusão
+
+`V1` e `V2` estão **fiéis à SPEC §7.2** (6 `ON DELETE`, todos os `CHECK`/`UNIQUE`, 8 índices, `NUMERIC(19,4)`, `deleted_at`) e o seed é determinístico e idempotente. A IT usa exclusivamente `JdbcClient` e cobre as principais constraints, mas com asserções pouco específicas (M-02/M-03). Tratar M-01 antes da T-14. **Confirmar execução verde com Docker** (não executável aqui).
