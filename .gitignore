@@ -22,3 +22,8 @@ build/
 *.iml
 .DS_Store
 Thumbs.db
+
+# Google Tasks Sync (local OAuth & state)
+credentials.json
+token.json
+.gtasks-sync.json
