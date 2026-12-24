@@ -41,3 +41,14 @@ logging:
   level:
     root: INFO
     com.finora: INFO
+
+finora:
+  security:
+    jwt:
+      secret: ${FINORA_JWT_SECRET}
+      issuer: ${FINORA_JWT_ISSUER:finora-api}
+      audience: ${FINORA_JWT_AUDIENCE:finora-web}
+      access-token-ttl-seconds: ${FINORA_JWT_ACCESS_TTL_SECONDS:900}
+    cors:
+      allowed-origins:
+        - ${FINORA_CORS_ALLOWED_ORIGIN:http://localhost:5173}

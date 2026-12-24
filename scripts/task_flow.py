@@ -92,13 +92,15 @@ def extract_section(file_path: Path, task_id: str) -> str:
     if not file_path.exists():
         fail(f"Arquivo obrigatório ausente: {file_path.relative_to(ROOT)}")
     text = file_path.read_text(encoding="utf-8")
-    # Captura a seção do heading que menciona task_id até o próximo heading de mesmo nível (##)
-    pattern = re.compile(rf"(?ms)(^##\s+[^\n]*\b{re.escape(task_id)}\b.*?)(?=^##\s+|\Z)")
-    matches = pattern.findall(text)
-    if matches:
-        return matches[-1]
-    if re.search(rf"\b{re.escape(task_id)}\b", text):
-        return text
+    tid = re.escape(task_id)
+    # 1) Prioriza heading H1 que menciona task_id, até o próximo H1 (ex.: "# REVIEW — Tarefa `T-03`")
+    h1_matches = re.compile(rf"(?ms)(^#[ \t]+[^\n]*\b{tid}\b.*?)(?=^#[ \t]+|\Z)").findall(text)
+    if h1_matches:
+        return h1_matches[-1]
+    # 2) Fallback: heading H2 que menciona task_id, até o próximo H2 (ex.: "## T-03 — ...")
+    h2_matches = re.compile(rf"(?ms)(^##[ \t]+[^\n]*\b{tid}\b.*?)(?=^##[ \t]+|\Z)").findall(text)
+    if h2_matches:
+        return h2_matches[-1]
     fail(f"{file_path.name} não contém registro para {task_id}.")
 
 

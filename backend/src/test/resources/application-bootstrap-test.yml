@@ -7,3 +7,14 @@ spring:
       - org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration
       - org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration
       - org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
+
+finora:
+  security:
+    jwt:
+      secret: bootstrap-test-jwt-secret-key-at-least-32-bytes-long!
+      issuer: finora-api
+      audience: finora-web
+      access-token-ttl-seconds: 900
+    cors:
+      allowed-origins:
+        - http://localhost:5173

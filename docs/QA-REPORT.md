@@ -117,3 +117,83 @@
 - [x] Histórico anterior de `docs/QA-REPORT.md` preservado.
 
 Status: APROVADO
+
+---
+
+## T-03 — Domínio de Auth, Persistência `JdbcClient`, JWT e `SecurityConfig`
+
+- **Data:** 2026-12-24
+- **Requisitos:** `RF-01`, `RF-02`, `RF-03`, `RNF-01`, `RNF-03`, `RNF-10`, `CA-02`, `CA-06` (Modo: `TDD Estrito (Red -> Green -> Refactor)`)
+- **Ressalvas/Sugestões de `docs/REVIEW.md` cobertas em testes:** validação de `iat` na fronteira do clock skew (`±30s`), `exp`/`iat` ausentes ou não numéricos, `sub` não-UUID, `alg` em caixa baixa (`hs256`), asserção explícita da constraint PostgreSQL `uq_users_email` e `fk_refresh_tokens_user` via `PSQLException`, e `ON DELETE CASCADE` entre `users` e `refresh_tokens`.
+
+### 1. Execução da Suíte de Testes
+
+- **Comando executado:** `mvn -f backend/pom.xml test`
+- **Ambiente:** Java 21.0.2, Spring Boot 3.4.3, Maven Surefire 3.5.2, Testcontainers (`postgres:16-alpine`)
+- **Saída real:**
+  ```text
+  [INFO] Running com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.115 s -- in com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Running com.finora.domain.auth.EmailTest
+  [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.091 s -- in com.finora.domain.auth.EmailTest
+  [INFO] Running com.finora.domain.auth.RefreshTokenTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.099 s -- in com.finora.domain.auth.RefreshTokenTest
+  [INFO] Running com.finora.domain.auth.UserTest
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.047 s -- in com.finora.domain.auth.UserTest
+  [INFO] Running com.finora.FinoraApplicationBootstrapTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.968 s -- in com.finora.FinoraApplicationBootstrapTest
+  [INFO] Running com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 44.05 s -- in com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Running com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.803 s -- in com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Running com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.237 s -- in com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Running com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.001 s -- in com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Running com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.053 s -- in com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Running com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.648 s -- in com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Tests run: 99, Failures: 0, Errors: 0, Skipped: 0
+  [INFO] BUILD SUCCESS
+  [INFO] Total time:  01:12 min
+  ```
+
+### 2. Matriz de Validação do DoD (`T-03`)
+
+| Critério do DoD / Requisito | Cobertura de Testes | Evidência / Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| `domain/auth/` tem zero imports Spring/Jakarta/SQL (`RNF-10`) | `DomainAuthPurityTest` (1) | Varre todos os `.java` de `src/main/java/com/finora/domain/auth` e rejeita imports de `org.springframework.`, `jakarta.`, `java.sql.` e `javax.sql.`. | **PASS** |
+| `Email` normaliza `trim().toLowerCase()` e rejeita formatos/comprimentos inválidos (`RF-01`, `RF-02`) | `EmailTest` (17) | Valida normalização (`"  Lucas.Silva+finora@Example.COM  "` -> `"lucas.silva+finora@example.com"`), fronteira exata de 255 chars, rejeição > 255 chars e 14 casos nulos/vazios/malformados. | **PASS** |
+| Invariantes de `User` e `RefreshToken` + redação de segredos em `toString()` (`RF-01`, `RF-03`, `CA-02`) | `UserTest` (10), `RefreshTokenTest` (11) | Valida limites de `name` (2..100 chars), campos obrigatórios, ciclo `active` -> `revoke`/`rotateTo`, bloqueio de reuso (`RefreshTokenAlreadyRevokedException` com `familyId`), bloqueio de auto-substituição, validação de SHA-256 (64 hex lowercase), `expiresAt > createdAt`, `isExpired(null)` e redação `[REDACTED]` de `passwordHash`/`tokenHash`. | **PASS** |
+| `BCrypt` com custo `>= 12` (`RNF-01`, `CA-02`) | `BcryptPasswordHasherTest` (6) | Verifica hash `$2a/b/y$12..19$`, correspondência correta/incorreta, rejeição de `strength < 12` (`11`), rejeição de senha nula/vazia/em branco e retorno `false` seguro em `matches`. | **PASS** |
+| `JwtTokenService` valida assinatura, allowlist de algoritmo (rejeita `alg: none` e não-`HS256`), `exp`, `iat`, `iss`, `aud` com TTL `<= 15 min` (`RF-02`, `RNF-01`, `RNF-03`) | `JwtTokenServiceTest` (16) | Cobre geração/verificação válida, fronteira `exp - 1s` (aceito) vs `exp` (rejeitado), assinatura inválida, `alg: none`, `alg: HS512`, `alg: hs256` (case-sensitive), `iss`/`aud` inválidos, `iat` na fronteira de skew (`+30s` aceito vs `+31s` rejeitado), `exp`/`iat` ausentes ou não numéricos, `sub` não-UUID, `email` ausente, não vazamento do token na mensagem de erro, limites de `JwtProperties` (31 vs 32 bytes, TTL 0/900/901, `issuer`/`audience` em branco, `secret` redigido) e rejeição de `*`/vazio/branco em `CorsProperties`. | **PASS** |
+| `JwtAuthenticationFilter` e `SecurityConfig` (`STATELESS`, CORS allowlist com `allowCredentials`, rotas públicas restritas) (`RF-02`, `RF-03`, `RNF-01`, `RNF-03`) | `JwtAuthenticationFilterTest` (4), `SecurityConfigTest` (4) | Valida população do `SecurityContext` com `Bearer` válido, limpeza/ausência de contexto em header ausente, esquema não-`Bearer` (`Basic`), token inválido e token expirado; valida endpoint protegido sem sessão (`getSession(false) == null`, sem `Set-Cookie`), `401` RFC 7807 em token inválido e em `GET /api/v1/auth/me`, e CORS preflight permitindo origem configurada com `Access-Control-Allow-Credentials: true` e bloqueando origem desconhecida com `403`. | **PASS** |
+| `JdbcUserRepository` e `JdbcRefreshTokenRepository` com `JdbcClient` e PostgreSQL real via Testcontainers (`CA-02`, `CA-06`) | `JdbcAuthRepositoriesIT` (5) | Valida `save`/`findById`/`findByEmail`/`existsByEmail` com e-mail normalizado, `Optional.empty()` e retorno `false`/`0` para registros inexistentes, unicidade exata de e-mail (`uq_users_email`), FK `fk_refresh_tokens_user` e `ON DELETE CASCADE` de `users` -> `refresh_tokens`, além de `markRevoked` retornando `true` na 1ª chamada e `false` na 2ª (sem sobrescrever `revoked_at`/`replaced_by_token_id`) e `revokeFamily` isolado por `family_id`. | **PASS** |
+| Regressão das tarefas anteriores (`T-01`, `T-02`) | `FinoraApplicationBootstrapTest` (13), `FlywayMigrationIT` (12) | 25/25 testes anteriores continuam passando sem regressões. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em `backend/src/test/`)
+
+1. **`backend/src/test/java/com/finora/infrastructure/security/JwtTokenServiceTest.java`:**
+   - Adicionados testes de fronteira e segurança sugeridos em `docs/REVIEW.md`: `acceptsTokenOneSecondBeforeExpiration`, `rejectsLowercaseHs256Algorithm`, `validatesIssuedAtClockSkewBoundary` (`+30s` vs `+31s`), `rejectsMissingOrNonNumericExpAndIatClaims`, `rejectsInvalidSubjectOrMissingPrincipalClaims`, fronteira exata de 31 vs 32 bytes em `JwtProperties` (mais `issuer`/`audience` em branco) e validação de lista nula/vazia/em branco em `CorsProperties`.
+2. **`backend/src/test/java/com/finora/infrastructure/persistence/JdbcAuthRepositoriesIT.java`:**
+   - Endurecido `rejectsDuplicateEmailOnUserSave` para validar explicitamente a constraint PostgreSQL `uq_users_email` via `PSQLException`.
+   - Adicionados `returnsEmptyAndZeroForUnknownUsersAndRefreshTokens` e `enforcesForeignKeyAndCascadeDeleteBetweenUserAndRefreshTokens` (validando `fk_refresh_tokens_user` e `ON DELETE CASCADE`).
+3. **`backend/src/test/java/com/finora/infrastructure/security/JwtAuthenticationFilterTest.java`:**
+   - Adicionados `ignoresNonBearerAuthorizationScheme` e `leavesSecurityContextEmptyWhenBearerTokenIsExpired`.
+4. **`backend/src/test/java/com/finora/domain/auth/UserTest.java` e `RefreshTokenTest.java`:**
+   - Adicionados `acceptsNameAtMinimumAndMaximumLengthBoundaries` (2 e 100 chars) e `rejectsExpirationNotAfterCreationAndNullReferenceTime`.
+
+### 4. Observações Não Bloqueantes
+
+- **Testcontainers singleton (`S-05`):** `FlywayMigrationIT` e `JdbcAuthRepositoriesIT` ainda instanciam contêineres PostgreSQL separados (~52s somados). Recomendado consolidar em classe base/configuração compartilhada antes de `T-04` para acelerar o feedback da suíte.
+- **T-04 (próxima tarefa):** O retorno booleano de `RefreshTokenRepository.markRevoked` já está coberto em banco real (`true` -> `false`); a `T-04` deverá tratar `false` como detecção de reuso concorrente revogando toda a `family_id`.
+
+### 5. Checklist de Saída do `qa-engineer` (`T-03`)
+
+- [x] Escrita restrita exclusivamente a `backend/src/test/` e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% do DoD da `T-03` e lacunas de fronteira/review cobertos por testes automatizados.
+- [x] Suíte completa executada via `mvn -f backend/pom.xml test` com **99 testes, 0 falhas, 0 erros e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01` e `T-02`) preservado integralmente.
+
+Status: APROVADO

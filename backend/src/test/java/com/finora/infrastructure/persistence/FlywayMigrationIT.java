@@ -47,10 +47,11 @@ class FlywayMigrationIT {
     @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(POSTGRES_IMAGE);
 
-    // application.yml intentionally defines no fallback for SPRING_DATASOURCE_PASSWORD
+    // application.yml intentionally defines no fallback for sensitive secrets
     @DynamicPropertySource
     static void registerDatasourcePassword(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("finora.security.jwt.secret", () -> "flyway-it-jwt-secret-key-at-least-32-bytes-long!!");
     }
 
     @Autowired
