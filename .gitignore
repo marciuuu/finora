@@ -1,0 +1,24 @@
+# Env & Secrets
+.env
+.env.*
+!.env.example
+
+# Frontend (Node / Vite)
+node_modules/
+dist/
+coverage/
+*.local
+
+# Backend (Java / Maven / Gradle)
+target/
+build/
+.gradle/
+*.jar
+*.class
+
+# IDEs & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
