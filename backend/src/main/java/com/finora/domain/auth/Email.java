@@ -1,5 +1,6 @@
 package com.finora.domain.auth;
 
+import com.finora.domain.DomainValidationException;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -13,14 +14,14 @@ public record Email(String value) {
 
     public Email {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("Email must not be blank.");
+            throw new DomainValidationException("Email must not be blank.");
         }
         String normalized = value.trim().toLowerCase(Locale.ROOT);
         if (normalized.length() > MAX_LENGTH) {
-            throw new IllegalArgumentException("Email must not exceed 255 characters.");
+            throw new DomainValidationException("Email must not exceed 255 characters.");
         }
         if (normalized.contains("..") || !EMAIL_PATTERN.matcher(normalized).matches()) {
-            throw new IllegalArgumentException("Email format is invalid.");
+            throw new DomainValidationException("Email format is invalid.");
         }
         value = normalized;
     }

@@ -26,6 +26,7 @@ import com.finora.application.auth.LogoutUseCase;
 import com.finora.application.auth.RefreshSessionUseCase;
 import com.finora.application.auth.RegisterUserCommand;
 import com.finora.application.auth.RegisterUserUseCase;
+import com.finora.domain.DomainValidationException;
 import com.finora.domain.auth.Email;
 import com.finora.domain.auth.User;
 import com.finora.infrastructure.security.JwtTokenService;
@@ -168,9 +169,9 @@ class AuthControllerTest {
     }
 
     @Test
-    void registerReturns400ProblemDetailWhenDomainThrowsIllegalArgumentException() throws Exception {
+    void registerReturns400ProblemDetailWhenDomainThrowsDomainValidationException() throws Exception {
         when(registerUserUseCase.execute(any(RegisterUserCommand.class)))
-                .thenThrow(new IllegalArgumentException("Email format is invalid."));
+                .thenThrow(new DomainValidationException("Email format is invalid."));
 
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -186,6 +187,26 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.correlationId").isNotEmpty())
                 .andExpect(jsonPath("$.detail").value("Verifique os campos destacados."));
+    }
+
+    @Test
+    void unexpectedIllegalArgumentExceptionFromPersistenceReturns500ProblemDetail() throws Exception {
+        when(registerUserUseCase.execute(any(RegisterUserCommand.class)))
+                .thenThrow(new IllegalArgumentException("Corrupted persisted value"));
+
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Lucas Silva",
+                                  "email": "lucas@finora.app",
+                                  "password": "Password123"
+                                }
+                                """))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"))
+                .andExpect(jsonPath("$.correlationId").isNotEmpty());
     }
 
     @Test

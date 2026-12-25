@@ -4,6 +4,7 @@ import com.finora.application.auth.AuthenticatedUserNotFoundException;
 import com.finora.application.auth.EmailAlreadyRegisteredException;
 import com.finora.application.auth.InvalidCredentialsException;
 import com.finora.application.auth.InvalidRefreshTokenException;
+import com.finora.domain.DomainValidationException;
 import com.finora.infrastructure.security.CookieService;
 import com.finora.infrastructure.web.ProblemDetailFactory.ProblemSpec;
 import com.finora.infrastructure.web.auth.MissingRequestedWithHeaderException;
@@ -280,9 +281,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return toProblemResponse(problemDetailFactory.create(spec, request));
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
+    @ExceptionHandler(DomainValidationException.class)
     public ResponseEntity<ProblemDetail> handleDomainValidation(
-            IllegalArgumentException ex,
+            DomainValidationException ex,
             HttpServletRequest request
     ) {
         ProblemSpec spec = new ProblemSpec(

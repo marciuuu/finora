@@ -1,5 +1,6 @@
 package com.finora.application.auth;
 
+import com.finora.domain.DomainValidationException;
 import com.finora.domain.auth.Email;
 import com.finora.domain.auth.PasswordHasher;
 import com.finora.domain.auth.User;
@@ -72,16 +73,16 @@ public class RegisterUserUseCase {
 
     private void validatePassword(String rawPassword) {
         if (rawPassword == null || rawPassword.isBlank()) {
-            throw new IllegalArgumentException("Password must not be blank.");
+            throw new DomainValidationException("Password must not be blank.");
         }
         if (rawPassword.length() < MIN_PASSWORD_LENGTH) {
-            throw new IllegalArgumentException("Password length must be at least 8 characters.");
+            throw new DomainValidationException("Password length must be at least 8 characters.");
         }
         if (rawPassword.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_UTF8_BYTES) {
-            throw new IllegalArgumentException("Password must not exceed 72 UTF-8 bytes.");
+            throw new DomainValidationException("Password must not exceed 72 UTF-8 bytes.");
         }
         if (!PASSWORD_POLICY.matcher(rawPassword).matches()) {
-            throw new IllegalArgumentException("Password must contain at least one letter and one digit.");
+            throw new DomainValidationException("Password must contain at least one letter and one digit.");
         }
     }
 }

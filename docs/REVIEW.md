@@ -331,3 +331,67 @@ Checagem estática apenas do diff das correções (sem executar Maven; suíte co
 ## Veredito: APROVADO
 
 Nenhum achado `Crítico`. Recomenda-se tratar **M-01** (500 em e-mail inválido) e **M-02** (reset do balde) ainda no ciclo de T-04/T-05, e **M-03** antes do gate final (T-15).
+
+
+---
+
+# REVIEW — Tarefa `T-05` (Domínio Financeiro Puro + `GET /api/v1/categories`)
+
+- **Revisor:** `code-reviewer` (somente leitura no código; escrita apenas neste arquivo)
+- **Referências:** `docs/SPEC.md` (RF-04, RF-06, RNF-06, RNF-10, CA-01, CA-06, §8.3), `docs/TASKS.md` (T-05), `standards/01, 04, 05`, `standards/stacks/stack-backend.md`
+- **Escopo auditado (estático):** `domain/finance/*` (`Money`, `TransactionDate`, `Transaction`, `Category`, `CategoryType`, `DashboardSummary`, ports etc.), `application/finance/ListCategoriesUseCase`, `infrastructure/persistence/JdbcCategoryRepository`, `infrastructure/web/finance/*`, `GlobalExceptionHandler` (tratamento de `IllegalArgumentException`/type mismatch), `SecurityConfig`, migrations V1/V2, diff de `pom.xml`.
+- **Evidência:** informada pelo usuário — `mvn -B -f backend/pom.xml test` → 205 testes, BUILD SUCCESS. **Não reexecutado**; a cobertura dos testes foi apenas amostrada (nomes dos cenários de `CategoryControllerTest`/`CategoryApiIT`).
+- **Observação de processo:** alterações **não commitadas** (`git diff main...HEAD` vazio); revisão feita sobre working tree + arquivos novos. `.agent/workflows/dev.md` e `qa.md` aparecem modificados (fora do escopo de T-05, não auditados).
+
+## Conformidade (pontos verificados sem achados)
+
+| Área | Resultado |
+| :--- | :--- |
+| Pureza de `domain/finance/` | OK — grep por `float\|double\|springframework\|java.sql\|jakarta\|slf4j` retorna **zero** ocorrências; só `java.math`, `java.time`, `java.util`. |
+| `BigDecimal` / `HALF_EVEN` | OK — `Money.ROUNDING_MODE = HALF_EVEN` é a única fonte (reutilizada em `DashboardSummary`); escala interna 4 (`NUMERIC(19,4)`), input ≤ 2 casas **rejeitado** (nunca arredondado silenciosamente); `new BigDecimal(String)` (sem `double`); `equals` via `compareTo` com `hashCode` consistente (`stripTrailingZeros`). |
+| Invariantes `Money` | OK — `null`, `<= 0`, `> 2` casas, moeda única `BRL`, `add` valida moeda; `fromPersistence` valida positivo e precisão ≤ 4. |
+| Invariantes `TransactionDate` | OK — `>= 2000-01-01` e `<= hoje(UTC)+1d` com `Clock` injetável (testável), conforme ADR-005. |
+| Invariantes `Transaction`/`Category` | OK — ids/userId/categoria/tipo/valor/data não nulos; descrição normalizada (≤ 200); compatibilidade categoria×tipo em `create`/`update`; `update`/`softDelete` exigem dono e transação ativa (anti-IDOR no domínio); `Category` garante `isSystem ⇔ userId == null` (espelha `chk_categories_system_owner`). |
+| SQL / `JdbcCategoryRepository` | OK — `JdbcClient` com parâmetros nomeados; fragmentos concatenados são **constantes**; sem JPA; sem entrada do usuário no SQL; `type` vem de enum (`type.name()`). Retorna apenas `is_system = TRUE`. |
+| Arquitetura em camadas | OK — domínio define o port; infra implementa; use case depende só do port; controller depende só do use case. |
+| Contrato `GET /api/v1/categories` | OK — corpo `{ items: [...] }` idêntico a SPEC §8.3; `EXPENSE` → `EXPENSE`+`BOTH`; `type` inválido (inclusive `BOTH`/minúsculas) → `400` via enum binding; `401` sem token (`anyRequest().authenticated()`). |
+| RFC 7807 | OK — `MethodArgumentTypeMismatchException` → `400` `application/problem+json` via `ProblemDetailFactory` (`code`, `correlationId`), sem eco do valor recebido nem stack trace. |
+| Segurança geral | OK — sem segredos; sem PII em logs; resposta não expõe `userId`/timestamps; endpoint somente leitura de dados globais (sem IDOR possível). |
+
+## Achados
+
+### Crítico
+Nenhum.
+
+### Médio
+
+- **M-01 — `Money.of(String)` sem limite superior nem de expoente (DoS e overflow de coluna).** `new BigDecimal("1E+999999999")` é aceito por `compareTo > 0` e `scale()` (negativo), e em seguida `setScale(4)` tenta materializar ~10⁹ dígitos (CPU/memória). Valores como `1E+20` ou `99999999999999999999.99` passam na validação e estouram `NUMERIC(19,4)` (máx. 15 dígitos inteiros) → `DataIntegrityViolation` → `500` em T-06. Corrigir: validar `input.precision() - input.scale() <= 15` **antes** de `setScale` (rejeitar expoentes absurdos), e/ou teto de negócio; adicionar teste de fronteira. Deve ser resolvido antes de expor `POST /transactions` (T-06).
+- **M-02 — `@ExceptionHandler(IllegalArgumentException)` global mapeia tudo para `400 VALIDATION_ERROR`.** Os construtores do domínio (`Category`, `Money.fromPersistence`, `CategoryType.valueOf`) lançam `IllegalArgumentException`; se uma linha lida do banco for inválida (dado corrompido/migração), `GET /categories` responde **400** (culpa do cliente) em vez de **500**, mascarando incidente de integridade e sem log de erro. Corrigir: exceção de domínio dedicada (`DomainValidationException`) para entrada do usuário, e/ou envolver o mapeamento de linhas na infra em exceção de persistência (→ `500` logado com `correlationId`).
+- **M-03 — `CategoryRepository.findById(UUID)` sem escopo de dono (anti-IDOR latente).** O SQL `WHERE id = :id` devolve categorias de **qualquer** usuário (`is_system = FALSE`). Hoje só há categorias de sistema e o método não é exposto por endpoint, mas T-06 validará `categoryId` com ele. Corrigir antes de T-06: `findVisibleById(id, userId)` com `WHERE id = :id AND (is_system = TRUE OR user_id = :userId)` (ou restringir a `is_system`), com teste de categoria de outro usuário → `422/404`.
+
+### Sugestão
+
+- **S-01 —** `Money.of(new BigDecimal("10.500"))` é rejeitado (escala 3, apesar de numericamente válido). Decisão defensável (input estrito), porém documentar ou aplicar `stripTrailingZeros()` na checagem de escala; `Money.of("1e1")` (escala −1) é aceito — confirmar que é desejado.
+- **S-02 —** `400` por `type` inválido não traz `errors[]` (`FieldErrorDetail` com `field: "type"`), diferente do padrão de validação do restante da API; útil para o frontend.
+- **S-03 —** `DashboardSummary`: percentuais arredondados por categoria podem não somar 100,00 (aceitável, mas registrar); o construtor canônico não valida a identidade `balance == totalIncome − totalExpense` nem a escala (só `of(...)` garante).
+- **S-04 —** `Transaction` é `record` com construtor canônico público: permite construir transação com categoria incompatível sem passar por `create`/`update`. Considerar classe com construtor restrito / `restore(...)` para persistência. Além disso, o `toString()` do record inclui `description` (texto livre do usuário) — redigir antes que seja logado (RNF de logs).
+- **S-05 —** `ORDER BY ... name ASC` depende da *collation* do banco (acentos podem ordenar de forma diferente entre ambientes); considerar `COLLATE "pt-BR-x-icu"` ou ordenação determinística por `slug`.
+- **S-06 —** `pom.xml`: `-javaagent:${net.bytebuddy:byte-buddy-agent:jar}` + `-Xshare:off` no surefire depende do `dependency:properties` (frágil se o plugin/propriedade falhar ou se o `argLine` for sobrescrito por JaCoCo). Manter, mas validar no CI e comentar o motivo (JDK 21+ e agente dinâmico).
+- **S-07 —** `ListCategoriesUseCase` poderia ser `@Transactional(readOnly = true)` e o controller poderia mapear de um DTO de aplicação em vez de `Category` do domínio (acoplamento menor). Opcional: `Cache-Control: private, max-age` para dados quase estáticos.
+- **S-08 —** Commitar a tarefa isolada (sem `.agent/workflows/*`) para permitir revisão por `git diff main...HEAD`.
+
+## Critérios de Aceite e DoD (T-05)
+
+| Critério | Situação |
+| :--- | :--- |
+| Zero imports Spring/SQL e zero `float`/`double` em `domain/finance/` | Atende (grep verificado). |
+| `Money` rejeita `<= 0` e `> 2` casas; `HALF_EVEN` | Atende (ver M-01 para limite superior). |
+| `TransactionDate` rejeita `> UTC+1d` e `< 2000-01-01` | Atende. |
+| `GET /api/v1/categories?type=EXPENSE` → `EXPENSE` + `BOTH`, ordenadas | Atende (SQL e contrato conferidos). |
+| Testes de fronteira de `Money`/`TransactionDate` e IT Testcontainers de categorias | Presentes por nome (`CategoryApiIT`, `CategoryControllerTest`, `CategoryTest`); conteúdo dos testes de `Money`/`TransactionDate` não auditado caso a caso. |
+| `mvn test` 100% | Informado pelo usuário (205 testes, BUILD SUCCESS); não reexecutado. |
+| CA-01 / CA-06 (nível de domínio) | Atendidos no código; M-01 deve ser tratado antes de T-06/T-08. |
+
+## Veredito: APROVADO
+
+Nenhum achado `Crítico`. Recomenda-se tratar **M-01** e **M-03** antes de iniciar T-06 (primeira superfície que aceita valores e `categoryId` do cliente) e **M-02** até o gate final.

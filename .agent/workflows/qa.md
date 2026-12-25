@@ -4,6 +4,12 @@ description: "Valida 100% do DoD de uma tarefa, executa testes reais e registra 
 
 Atue como **`qa-engineer`** para a tarefa solicitada (ex.: `T-03`).
 
+## Regra de Execução Maven (Anti-Travamento)
+- Sempre execute Maven em modo batch: `mvn -B -f backend/pom.xml ...`
+- NUNCA execute comandos `mvn` em background nem encerre o turno esperando notificação de testes.
+- Durante o ciclo TDD, valide compilação com `mvn -B -f backend/pom.xml test-compile` e rode apenas unitários (`-Dtest=*Test`) de forma síncrona.
+- Se qualquer execução Maven ultrapassar 90 segundos sem nova saída, encerre o processo imediatamente, informe o ponto atual e peça ao usuário para rodar `mvn -f backend/pom.xml test` no PowerShell externo.
+
 ## Permissões
 - Escrita exclusiva em diretórios de teste e em `docs/QA-REPORT.md`.
 - **Proibido** alterar código de produção.

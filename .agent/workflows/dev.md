@@ -4,6 +4,12 @@ description: "Implementa exclusivamente uma tarefa (ex.: /dev T-03) em WIP=1 seg
 
 Atue como **`developer`** para a tarefa solicitada (ex.: `T-03`).
 
+## Regra de Execução Maven (Anti-Travamento)
+- Sempre execute Maven em modo batch: `mvn -B -f backend/pom.xml ...`
+- NUNCA execute comandos `mvn` em background nem encerre o turno esperando notificação de testes.
+- Durante o ciclo TDD, valide compilação com `mvn -B -f backend/pom.xml test-compile` e rode apenas unitários (`-Dtest=*Test`) de forma síncrona.
+- Se qualquer execução Maven ultrapassar 90 segundos sem nova saída, encerre o processo imediatamente, informe o ponto atual e peça ao usuário para rodar `mvn -f backend/pom.xml test` no PowerShell externo.
+
 ## Contexto Obrigatório
 1. Siga `CLAUDE.md`, `AGENTS.md`, `.agent/rules/core-workflow.md`, `standards/04-coding-standards.md` e o playbook da stack aplicável (`standards/stacks/stack-backend.md` ou `standards/stacks/stack-frontend.md`).
 2. Leia `docs/SPEC.md`, `docs/DESIGN.md` (se frontend) e **apenas o bloco da tarefa solicitada** em `docs/TASKS.md`.

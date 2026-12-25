@@ -302,3 +302,118 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`, `T-02` e `T-03`) preservado integralmente.
 
 Status: APROVADO
+
+
+---
+
+## T-05 — Domínio Financeiro Puro (`Money`, `TransactionDate`, `Transaction`) e API de Categorias
+
+- **Data:** 2026-12-25
+- **Requisitos:** `RF-04`, `RF-06`, `RNF-06`, `RNF-10`, `CA-01`, `CA-06` (Modo: `TDD Estrito (Red -> Green -> Refactor)`)
+- **Ressalvas/Pontos de `docs/REVIEW.md` validados em testes:** `M-01` (limite superior `NUMERIC(19,4)` de 15 dígitos inteiros / `999999999999999.99` e rejeição de notação científica e expoentes extremos sem materializar escala), `M-02` (`IllegalArgumentException` de hidratação/persistência retornando `500 INTERNAL_SERVER_ERROR` em RFC 7807 em vez de mascarar como `400`), `M-03` (`CategoryRepository.findByIdForUser` filtrando `is_system = TRUE OR user_id = :userId` e bloqueando categoria privada de outro usuário) e precisão `RoundingMode.HALF_EVEN`.
+
+### 1. Execução da Suíte de Testes
+
+- **Comandos executados:**
+  1. `mvn -B -f backend/pom.xml test -Dtest=*Test` → `Tests run: 207, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`, `31.781 s`)
+  2. `mvn -B -f backend/pom.xml test` → `Tests run: 233, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`, `01:35 min`)
+- **Ambiente:** Java 21.0.2, Spring Boot 3.4.3, Maven Surefire 3.5.2, Testcontainers (`postgres:16-alpine`)
+- **Saída real (suíte completa pós-complementação QA):**
+  ```text
+  [INFO] Running com.finora.application.auth.AuthenticateUserUseCaseTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.985 s -- in com.finora.application.auth.AuthenticateUserUseCaseTest
+  [INFO] Running com.finora.application.auth.GetCurrentUserUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.finora.application.auth.GetCurrentUserUseCaseTest
+  [INFO] Running com.finora.application.auth.LogoutUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.020 s -- in com.finora.application.auth.LogoutUseCaseTest
+  [INFO] Running com.finora.application.auth.OpaqueTokenServiceTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.finora.application.auth.OpaqueTokenServiceTest
+  [INFO] Running com.finora.application.auth.RefreshSessionUseCaseTest
+  [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.184 s -- in com.finora.application.auth.RefreshSessionUseCaseTest
+  [INFO] Running com.finora.application.auth.RegisterUserUseCaseTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.179 s -- in com.finora.application.auth.RegisterUserUseCaseTest
+  [INFO] Running com.finora.application.finance.ListCategoriesUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.091 s -- in com.finora.application.finance.ListCategoriesUseCaseTest
+  [INFO] Running com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.027 s -- in com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Running com.finora.domain.auth.EmailTest
+  [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.063 s -- in com.finora.domain.auth.EmailTest
+  [INFO] Running com.finora.domain.auth.RefreshTokenTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.056 s -- in com.finora.domain.auth.RefreshTokenTest
+  [INFO] Running com.finora.domain.auth.UserTest
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.029 s -- in com.finora.domain.auth.UserTest
+  [INFO] Running com.finora.domain.finance.CategoryTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.024 s -- in com.finora.domain.finance.CategoryTest
+  [INFO] Running com.finora.domain.finance.DashboardSummaryTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s -- in com.finora.domain.finance.DashboardSummaryTest
+  [INFO] Running com.finora.domain.finance.DomainFinancePurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.029 s -- in com.finora.domain.finance.DomainFinancePurityTest
+  [INFO] Running com.finora.domain.finance.MoneyTest
+  [INFO] Tests run: 29, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.068 s -- in com.finora.domain.finance.MoneyTest
+  [INFO] Running com.finora.domain.finance.TransactionDateTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in com.finora.domain.finance.TransactionDateTest
+  [INFO] Running com.finora.domain.finance.TransactionTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.015 s -- in com.finora.domain.finance.TransactionTest
+  [INFO] Running com.finora.FinoraApplicationBootstrapTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.773 s -- in com.finora.FinoraApplicationBootstrapTest
+  [INFO] Running com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 43.78 s -- in com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Running com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.804 s -- in com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Running com.finora.infrastructure.persistence.JdbcCategoryRepositoryTest
+  [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.220 s -- in com.finora.infrastructure.persistence.JdbcCategoryRepositoryTest
+  [INFO] Running com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.351 s -- in com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Running com.finora.infrastructure.security.CookieServiceTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in com.finora.infrastructure.security.CookieServiceTest
+  [INFO] Running com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Running com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.037 s -- in com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Running com.finora.infrastructure.security.RateLimitFilterTest
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.042 s -- in com.finora.infrastructure.security.RateLimitFilterTest
+  [INFO] Running com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.697 s -- in com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Running com.finora.infrastructure.web.auth.AuthControllerTest
+  [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.826 s -- in com.finora.infrastructure.web.auth.AuthControllerTest
+  [INFO] Running com.finora.infrastructure.web.auth.AuthFlowIT
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.02 s -- in com.finora.infrastructure.web.auth.AuthFlowIT
+  [INFO] Running com.finora.infrastructure.web.finance.CategoryApiIT
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.428 s -- in com.finora.infrastructure.web.finance.CategoryApiIT
+  [INFO] Running com.finora.infrastructure.web.finance.CategoryControllerTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.245 s -- in com.finora.infrastructure.web.finance.CategoryControllerTest
+  [INFO] Tests run: 233, Failures: 0, Errors: 0, Skipped: 0
+  [INFO] BUILD SUCCESS
+  [INFO] Total time:  01:35 min
+  ```
+
+### 2. Matriz de Validação do DoD (`T-05`)
+
+| Critério do DoD / Requisito | Cobertura de Testes | Evidência / Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| `domain/finance/` tem zero imports Spring/Jakarta/SQL e zero `float`/`double` (`RNF-10`, `RNF-06`) | `DomainFinancePurityTest` (1) | Varre todos os `.java` de `src/main/java/com/finora/domain/finance` e rejeita imports `org.springframework.`, `jakarta.`, `java.sql.`, `javax.sql.` e tokens `float`/`double`/`Float`/`Double`. | **PASS** |
+| `Money` rejeita `<= 0`, `> 2` casas decimais na entrada, notação científica/overflow (`> 15` dígitos inteiros — `M-01`) e aplica `RoundingMode.HALF_EVEN` (`RNF-06`, `CA-01`) | `MoneyTest` (29) | Valida fronteiras (`0.01`, `10.50`, `25`, `0.1`, `999999999999999.99`), rejeição de `0`, `0.00`, `-1`, `-0.01`, `0.001`, `10.123`, `10.500`, `1E+999999999`, `1E+20`, `1e1`, `1000000000000000.00`, formatos inválidos (`10,50`, `R$ 10.50`, `+10.50`, `.50`, `10.`), escala interna `4` em `fromPersistence`, soma exata (`0.10 + 0.20 = 0.30`), arredondamento `HALF_EVEN` (`10.1250 -> 10.12`, `10.1350 -> 10.14`, `10.1450 -> 10.14`, `10.1550 -> 10.16`) e contrato `equals`/`hashCode`. | **PASS** |
+| `TransactionDate` rejeita datas futuras (`> UTC+1d`) e `< 2000-01-01` com `Clock` injetável (`RF-06`, `CA-01`, `ADR-005`) | `TransactionDateTest` (6) | Valida hoje, `UTC+1d`, `2000-01-01`, avaliação em UTC mesmo com `Clock` em `America/Sao_Paulo`, rejeição de `+2d`, `1999-12-31`, `null` e `clock == null`, e `fromPersistence`. | **PASS** |
+| Invariantes de `Category`, `Transaction` e `DashboardSummary` (`RF-04`, `RF-06`, `RNF-06`, `CA-01`) | `CategoryTest` (4), `TransactionTest` (6), `DashboardSummaryTest` (5) | Valida compatibilidade `EXPENSE`/`INCOME`/`BOTH`/`null`, posse `isSystem <-> userId == null`, limites de texto (`60`/`60`/`40` em `Category`, `200` em `Transaction.description`), proteção de dono e estado ativo em `update`/`softDelete`, `balance = totalIncome - totalExpense`, arredondamento `HALF_EVEN` exato de percentuais (`12.505 -> 12.50`, `12.515 -> 12.52`), lista imutável e validação de totais negativos/nulos. | **PASS** |
+| `JdbcCategoryRepository` com escopo anti-IDOR (`M-03`) e `ListCategoriesUseCase` (`RF-04`, `CA-06`) | `JdbcCategoryRepositoryTest` (2), `ListCategoriesUseCaseTest` (3), `CategoryApiIT` (3) | Valida filtro `WHERE id = :id AND (is_system = TRUE OR user_id = :userId)` em unitário e PostgreSQL real via Testcontainers (sistema acessível, privada acessível apenas ao dono, bloqueada para outro usuário), rejeição de `type == null` em `listByType` e retorno vazio sem query para argumentos nulos. | **PASS** |
+| `GET /api/v1/categories?type=EXPENSE|INCOME` retorna categorias compatíveis + `BOTH`, ordenadas, exige auth e trata erros em RFC 7807 (`RF-04`, `CA-06`, `M-02`) | `CategoryControllerTest` (5), `CategoryApiIT` (3) | Valida `401 UNAUTHORIZED` sem token, retorno das 8 categorias ordenadas (com `outros` por último), `EXPENSE` -> 7 categorias (`EXPENSE` + `BOTH`), `INCOME` -> 2 categorias (`INCOME` + `BOTH`), `400 BAD_REQUEST` para `INVALID`/`BOTH`/`expense`, `500 INTERNAL_SERVER_ERROR` em `IllegalArgumentException` de hidratação (`M-02`) e ausência de campos internos (`userId`, `createdAt`, `updatedAt`) no payload. | **PASS** |
+| Regressão das tarefas anteriores (`T-01`..`T-04`) | 21 classes anteriores (169 testes) | 169/169 testes anteriores permaneceram verdes sem regressões. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em `backend/src/test/`)
+
+1. **`MoneyTest.java` (+10 execuções):** adicionados testes explícitos de arredondamento `HALF_EVEN` (`10.1250`/`10.1350`/`10.1450`/`10.1550`), menor valor positivo (`0.01`), trim de espaços, formatos não plain (`10,50`, `R$ 10.50`, `+10.50`, `.50`, `10.`, `10.50.00`), limites de `fromPersistence` (escala > 4, > 15 dígitos inteiros, zeros à direita redundantes, `null`, negativo), `add(null)` e contrato `equals`/`hashCode`/`toString`.
+2. **`TransactionDateTest.java` (+1 teste):** adicionada verificação de fronteira UTC com `Clock` em `America/Sao_Paulo`, `clock == null` e contrato `equals`/`hashCode`/`toString`.
+3. **`CategoryTest.java` (+2 testes):** adicionada cobertura de `CategoryType.INCOME`, `supports(null)`, categoria custom válida (`isSystem = false`), trim de texto e limites de tamanho (`60`/`61`, `40`/`41`) e campos nulos obrigatórios.
+4. **`TransactionTest.java` (+1 teste + ampliação):** adicionada cobertura para `update` após `softDelete`, fronteira exata de 200 caracteres na descrição (com trim), `create(null, now)`, `softDelete(null, ...)` e `softDelete(user, null)`.
+5. **`DashboardSummaryTest.java` (+2 testes):** adicionada verificação explícita de empate `HALF_EVEN` em percentuais (`12.505 -> 12.50` e `12.515 -> 12.52`), imutabilidade de `expensesByCategory`, `totalExpense == 0` com itens de categoria, lista `null` e validações de `CategoryExpenseTotal`/`DashboardSummary.of`.
+6. **`ListCategoriesUseCaseTest.java` (+1 teste):** adicionada validação de `listByType(null)` sem interação com o repositório.
+7. **`CategoryControllerTest.java` (+1 teste) e `CategoryApiIT.java` (ampliação):** adicionadas verificações de rejeição `400 BAD_REQUEST` para `type=BOTH` e `type=expense` (case-sensitive) e ausência de vazamento de `userId`/`createdAt`/`updatedAt` na resposta JSON.
+
+### 4. Checklist de Saída do `qa-engineer` (`T-05`)
+
+- [x] Escrita restrita exclusivamente a `backend/src/test/` e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% do DoD da `T-05`, `CA-01`/`CA-06` (nível de domínio e categorias) e ressalvas `M-01`, `M-02` e `M-03` de `docs/REVIEW.md` cobertos por testes automatizados.
+- [x] Suíte completa executada via `mvn -B -f backend/pom.xml test` com **233 testes, 0 falhas, 0 erros e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`, `T-02`, `T-03` e `T-04`) preservado integralmente.
+
+Status: APROVADO
