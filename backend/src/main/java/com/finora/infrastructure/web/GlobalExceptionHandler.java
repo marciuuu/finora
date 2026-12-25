@@ -1,6 +1,12 @@
 package com.finora.infrastructure.web;
 
+import com.finora.application.auth.AuthenticatedUserNotFoundException;
+import com.finora.application.auth.EmailAlreadyRegisteredException;
+import com.finora.application.auth.InvalidCredentialsException;
+import com.finora.application.auth.InvalidRefreshTokenException;
+import com.finora.infrastructure.security.CookieService;
 import com.finora.infrastructure.web.ProblemDetailFactory.ProblemSpec;
+import com.finora.infrastructure.web.auth.MissingRequestedWithHeaderException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -41,9 +47,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     private final ProblemDetailFactory problemDetailFactory;
+    private final CookieService cookieService;
 
-    public GlobalExceptionHandler(ProblemDetailFactory problemDetailFactory) {
+    public GlobalExceptionHandler(ProblemDetailFactory problemDetailFactory, CookieService cookieService) {
         this.problemDetailFactory = problemDetailFactory;
+        this.cookieService = cookieService;
     }
 
     @Override
@@ -189,6 +197,100 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "BAD_REQUEST",
                 "Requisição inválida",
                 "Não foi possível processar os dados informados."
+        );
+        return toProblemResponse(problemDetailFactory.create(spec, request));
+    }
+
+    @ExceptionHandler(EmailAlreadyRegisteredException.class)
+    public ResponseEntity<ProblemDetail> handleEmailAlreadyRegistered(
+            EmailAlreadyRegisteredException ex,
+            HttpServletRequest request
+    ) {
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.CONFLICT,
+                "email-already-registered",
+                "EMAIL_ALREADY_REGISTERED",
+                "E-mail já cadastrado",
+                ex.getMessage()
+        );
+        return toProblemResponse(problemDetailFactory.create(spec, request));
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidCredentials(
+            InvalidCredentialsException ex,
+            HttpServletRequest request
+    ) {
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.UNAUTHORIZED,
+                "invalid-credentials",
+                "INVALID_CREDENTIALS",
+                "Credenciais inválidas",
+                ex.getMessage()
+        );
+        return toProblemResponse(problemDetailFactory.create(spec, request));
+    }
+
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidRefreshToken(
+            InvalidRefreshTokenException ex,
+            HttpServletRequest request
+    ) {
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.UNAUTHORIZED,
+                "invalid-refresh-token",
+                "INVALID_REFRESH_TOKEN",
+                "Sessão inválida",
+                ex.getMessage()
+        );
+        ProblemDetail problem = problemDetailFactory.create(spec, request);
+        return ResponseEntity.status(problem.getStatus())
+                .header(HttpHeaders.SET_COOKIE, cookieService.clearRefreshCookie().toString())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
+    }
+
+    @ExceptionHandler(AuthenticatedUserNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleAuthenticatedUserNotFound(
+            AuthenticatedUserNotFoundException ex,
+            HttpServletRequest request
+    ) {
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.UNAUTHORIZED,
+                "unauthorized",
+                "UNAUTHORIZED",
+                "Não autenticado",
+                "Sessão inválida."
+        );
+        return toProblemResponse(problemDetailFactory.create(spec, request));
+    }
+
+    @ExceptionHandler(MissingRequestedWithHeaderException.class)
+    public ResponseEntity<ProblemDetail> handleMissingRequestedWithHeader(
+            MissingRequestedWithHeaderException ex,
+            HttpServletRequest request
+    ) {
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.FORBIDDEN,
+                "csrf-header-required",
+                "CSRF_HEADER_REQUIRED",
+                "Cabeçalho de segurança ausente",
+                ex.getMessage()
+        );
+        return toProblemResponse(problemDetailFactory.create(spec, request));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ProblemDetail> handleDomainValidation(
+            IllegalArgumentException ex,
+            HttpServletRequest request
+    ) {
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.BAD_REQUEST,
+                "validation-error",
+                "VALIDATION_ERROR",
+                "Dados inválidos",
+                "Verifique os campos destacados."
         );
         return toProblemResponse(problemDetailFactory.create(spec, request));
     }

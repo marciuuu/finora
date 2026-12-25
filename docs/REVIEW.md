@@ -257,3 +257,77 @@ Suíte reportada em `docs/QA-REPORT.md`: 99 testes, 0 falhas, `BUILD SUCCESS`. T
 - Nenhum arquivo de código-fonte foi alterado por esta reauditoria.
 
 Veredito: APROVADO
+
+
+---
+
+# REVIEW — Tarefa `T-04` (Endpoints Auth + Refresh + Rate Limit)
+
+- **Revisor:** `code-reviewer` (somente leitura no código; escrita apenas neste arquivo)
+- **Referências:** `docs/SPEC.md` (RF-01..03, RNF-01, RNF-03, RNF-09, CA-02), `docs/TASKS.md` (T-04), `standards/01, 04, 05`, `standards/stacks/stack-backend.md`
+- **Escopo auditado (estático):** `application/auth/*` (Register/Authenticate/Refresh/Logout/GetCurrentUser, `SessionIssuer`, `OpaqueTokenService`), `infrastructure/web/auth/*` (`AuthController`, DTOs), `CookieService`, `AuthCookieProperties`, `RateLimitFilter`, `RateLimitProperties`, `SecurityConfig`, `GlobalExceptionHandler` (diff), `JwtTokenService` (diff), `JdbcRefreshTokenRepository`, `application.yml`, `pom.xml`.
+- **Evidência:** informada pelo usuário — `mvn -f backend/pom.xml test` → 133 testes, BUILD SUCCESS. **Não reexecutado** nesta revisão; a cobertura dos testes não foi auditada caso a caso.
+- **Observação de processo:** as alterações de T-04 estão **não commitadas** (working tree); a revisão foi feita sobre working tree + arquivos novos, não sobre `main...HEAD`.
+
+## Conformidade (pontos verificados sem achados)
+
+| Área | Resultado |
+| :--- | :--- |
+| Zero JPA/Hibernate; SQL parametrizado via `JdbcClient` | OK — sem concatenação de SQL. |
+| Refresh token opaco | OK — 32 bytes de `SecureRandom`, Base64url; **apenas SHA-256 é persistido**; `RefreshToken.toString()` redige o hash. |
+| Rotação e detecção de reuso | OK — `markRevoked ... WHERE id=:id AND revoked_at IS NULL` é atômico (retorno `rowsAffected == 1`); token já revogado ou perda da corrida dispara `revokeFamily` e `401`; `noRollbackFor = InvalidRefreshTokenException` preserva a revogação da família. Reuso após logout também revoga a família (postura segura). |
+| Anti-CSRF | OK — `/refresh` e `/logout` exigem `X-Requested-With: finora-web` (comparação exata); header custom força preflight CORS, e as origens permitidas são uma allowlist (sem `*` com credentials); cookie `HttpOnly; Secure (default true); SameSite=Lax; Path=/api/v1/auth`. |
+| Login sem enumeração | OK — mesma exceção/`401` para e-mail inexistente, e-mail malformado e senha errada; hash dummy (BCrypt custo 12, formato válido de 60 chars) equaliza o tempo. |
+| RFC 7807 | OK — todos os novos erros passam por `ProblemDetailFactory` (`application/problem+json`, `code`, `correlationId`); `429` inclui `Retry-After`; `handleUnexpected` não vaza stack trace. |
+| Segredos / logs | OK — nenhum segredo hardcoded; `toString()` de `RegisterRequest`/`LoginRequest` redige e-mail e senha; o log de reuso grava só `familyId`/`userId`/contagem. |
+| Sessão | OK — `STATELESS`, CSRF do Spring desabilitado de forma justificada (token no header + cookie com header custom). |
+
+## Achados
+
+### Crítico
+Nenhum.
+
+### Médio
+
+**M-01 — `RegisterUserUseCase`: e-mail aceito pelo Bean Validation mas rejeitado pelo domínio gera `500`.** ✅ **RESOLVIDO** — `GlobalExceptionHandler.handleDomainValidation` mapeia `IllegalArgumentException` para `400` (RFC 7807, sem vazar a mensagem interna) e `RegisterRequest` ganhou `@Pattern` de e-mail adicional (ver S-08).
+`RegisterRequest` usa `@Email` do Jakarta (aceita, por exemplo, `user@localhost`), enquanto `domain/auth/Email` exige domínio com ponto e lança `IllegalArgumentException`. `GlobalExceptionHandler` não tem handler para `IllegalArgumentException`, então a requisição cai em `handleUnexpected` e retorna `500` com `LOGGER.error` (ruído e falso alerta). O mesmo vale para `validatePassword`, que lança `IllegalArgumentException` caso o DTO seja contornado. Esperado: `400` com `errors[]` (RFC 7807). *Correção sugerida:* alinhar o DTO ao domínio (`@Pattern` equivalente) e/ou mapear a exceção de validação de domínio para `400`. Adicionar teste de `/register` com `a@b`.
+
+**M-02 — `RateLimitFilter`: o limite pode ser reiniciado pelo atacante e a chave quebra atrás de proxy.** ✅ **RESOLVIDO** — o `clear()` total foi substituído por mapa LRU limitado (`LinkedHashMap` access-order + `removeEldestEntry`, acesso sincronizado); a chave agora é `IP:path` (baldes por rota); `server.forward-headers-strategy` ficou configurável (`SERVER_FORWARD_HEADERS_STRATEGY`, default `none`) e documentado. Limite por conta permanece como evolução futura.
+- `resolveAuthBucket` executa `authBuckets.clear()` ao atingir 10 000 chaves. Um atacante com muitos IPs de origem (ou IPv6) pode inundar o mapa e **zerar os baldes de todos**, anulando o limite do IP que ele realmente usa para força bruta. Use cache com expiração e tamanho máximo (Caffeine, `expireAfterAccess`) em vez de `clear()` total.
+- A chave é `request.getRemoteAddr()`. Atrás de proxy/LB, sem `server.forward-headers-strategy`/`RemoteIpFilter` configurado, todos os usuários compartilham um único balde (auto-DoS do login). Na configuração direta o comportamento é correto, mas o requisito de deploy precisa ser documentado. **Não** confie em `X-Forwarded-For` sem proxy confiável.
+- O balde único cobre `/register`, `/login`, `/refresh` e `/logout` (10 req/min/IP). Há risco de um usuário legítimo receber `429` ao renovar sessão (`/refresh` concorrente + navegação). Considere baldes distintos por rota (login/register mais restritos, refresh mais folgado) e uma dimensão por conta (e-mail normalizado) para mitigar credential stuffing distribuído. Não é bloqueante para o MVP, mas deve entrar no backlog.
+
+**M-03 — Senha com mais de 72 *bytes* é truncada silenciosamente pelo BCrypt.** ✅ **RESOLVIDO** — nova constraint `@MaxUtf8Bytes(72)` (`MaxUtf8BytesValidator`) em `RegisterRequest.password` e checagem de 72 bytes UTF-8 também em `RegisterUserUseCase.validatePassword`.
+A validação limita a 72 *caracteres* (`@Size`/`MAX_PASSWORD_LENGTH`), mas o BCrypt usa 72 *bytes* UTF-8. Uma senha com caracteres multibyte (acentos, emoji) passa na validação e tem o final ignorado, reduzindo a entropia efetiva sem aviso. *Correção sugerida:* validar `getBytes(UTF_8).length <= 72` (mensagem em RFC 7807 por campo) ou aplicar pré-hash determinístico (SHA-256 + Base64) no `PasswordHasher`.
+
+### Sugestão
+
+- **S-01 — Dependência de framework na camada `application`:** os use cases importam `@Service`, `@Transactional` e `DataIntegrityViolationException` (Spring). É aceitável para casos de uso, mas converter a violação de unicidade em uma exceção de domínio/porta no repositório (`UserRepository.save` lançando `EmailAlreadyRegisteredException`) mantém a `application` livre de Spring DAO e facilita testes.
+- **S-02 — `RegisterUserUseCase` verifica `existsByEmail` antes de calcular o hash:** o `409` responde mais rápido que o `201` (canal de tempo para enumeração). O `409` é exigido pela spec, portanto o risco é aceito; o rate limit mitiga. Registrar a decisão no ADR/SPEC.
+- **S-03 — Login CSRF / `X-Requested-With`:** `/login` e `/register` não exigem o header custom. Como não há estado privilegiado pré-existente e o cookie é `SameSite=Lax`, o risco é baixo; exigir o header em todas as rotas `POST /auth/*` daria defesa em profundidade uniforme.
+- **S-04 — Configuração duplicada de TTL:** `finora.security.refresh-token.ttl-seconds` e `finora.security.cookie.max-age-seconds` são variáveis independentes (ambas `604800`). Divergência causaria cookie vivo com token expirado, ou o inverso. Derivar `maxAge` do TTL do refresh token.
+- **S-05 — `BcryptPasswordHasher.matches` retorna `false` imediatamente para senha em branco**, antes de executar o BCrypt. Em `AuthenticateUserUseCase` isso já é filtrado antes, então não há vazamento hoje, mas o comportamento deve permanecer coberto por teste.
+- **S-06 — `LoginRequest` sem `@Size(max=...)`** para e-mail/senha. O corpo é limitado pelo contêiner e o BCrypt só lê 72 bytes, mas um limite explícito (ex.: 255/128) reduz a superfície de abuso.
+- **S-08 — (nova, pós-correção) Handler amplo de `IllegalArgumentException`:** o `400` genérico pode mascarar bugs reais que lancem `IllegalArgumentException` (ex.: `CookieService`, construtores de domínio) sem log. Preferir uma exceção de validação dedicada ou, no mínimo, `LOGGER.debug/warn` sem PII. Além disso, o `@Pattern` de e-mail do DTO (`^[^@\s]+@[^@\s]+\.[^@\s]+$`) ainda é mais permissivo que `domain/auth/Email` (ex.: `a..b@x.com`); agora resulta em `400` e não mais `500`, mas o ideal é uma única fonte de verdade.
+- **S-07 — Higiene de processo:** commitar T-04 em um commit dedicado (`feat(backend): ... (T-04)`) antes de iniciar T-05 para viabilizar `git diff main...HEAD` nas próximas revisões.
+
+## Critérios de Aceite e DoD (T-04)
+
+| Item do DoD | Status (análise estática) |
+| :--- | :--- |
+| `/register` → `201` + cookie `HttpOnly`; `409` duplicado | Atende (M-01 pendente para entrada inválida). |
+| `/login` → `401` genérico sem enumerar contas | Atende. |
+| `/refresh` rotaciona, exige `X-Requested-With`, revoga `family_id` no reuso | Atende. |
+| `/logout` revoga e limpa cookie | Atende (idempotente; sempre `204` + cookie expirado). |
+| Rate limit `429` + `Retry-After` | Atende (ver M-02 sobre robustez). |
+| Zero PII/tokens em logs | Atende. |
+| `mvn test` 100% | Informado pelo usuário (133 testes, BUILD SUCCESS); não reexecutado. |
+| CA-02 | Atendido no nível de código; M-01..M-03 não o violam, mas M-02 enfraquece a proteção contra força bruta. |
+
+## Re-verificação das correções M-01, M-02 e M-03
+
+Checagem estática apenas do diff das correções (sem executar Maven; suíte completa informada como verde pelo usuário). M-01, M-02 e M-03 estão **RESOLVIDOS**, sem regressão de segurança identificada; foi adicionada somente a sugestão S-08.
+
+## Veredito: APROVADO
+
+Nenhum achado `Crítico`. Recomenda-se tratar **M-01** (500 em e-mail inválido) e **M-02** (reset do balde) ainda no ciclo de T-04/T-05, e **M-03** antes do gate final (T-15).

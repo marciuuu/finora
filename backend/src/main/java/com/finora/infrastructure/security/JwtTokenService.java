@@ -3,6 +3,7 @@ package com.finora.infrastructure.security;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.finora.application.auth.AccessTokenIssuer;
 import com.finora.domain.auth.User;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -20,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
-public class JwtTokenService {
+public class JwtTokenService implements AccessTokenIssuer {
 
     private static final String ALLOWED_ALGORITHM = "HS256";
     private static final String HMAC_ALGORITHM = "HmacSHA256";

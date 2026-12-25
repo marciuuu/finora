@@ -197,3 +197,108 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01` e `T-02`) preservado integralmente.
 
 Status: APROVADO
+
+
+---
+
+## T-04 — Casos de Uso e API de Auth (Register, Login, Refresh Rotativo, Logout, Me) + Rate Limit
+
+- **Data:** 2026-12-25
+- **Requisitos:** `RF-01`, `RF-02`, `RF-03`, `RNF-01`, `RNF-03`, `RNF-09`, `CA-02` (Modo: `TDD Estrito (Red -> Green -> Refactor)`)
+- **Ressalvas/Pontos de `docs/REVIEW.md` validados em testes:** `M-01` (e-mail sem domínio com ponto como `a@b` e `user@localhost` retornando `400 VALIDATION_ERROR`, não `500`), `M-02` (isolamento por `IP:rota`, evicção LRU sem `clear()` global e recusa de `X-Forwarded-For` forjado), `M-03` (validação estrita de 72 bytes UTF-8 para senhas multibyte no DTO e no caso de uso) e redação de PII/credenciais em `toString()` e logs.
+
+### 1. Execução da Suíte de Testes
+
+- **Comando executado:** `mvn -f backend/pom.xml test`
+- **Ambiente:** Java 21.0.2, Spring Boot 3.4.3, Maven Surefire 3.5.2, Testcontainers (`postgres:16-alpine`)
+- **Baseline (pré-complementação QA):** `Tests run: 141, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`, `01:25 min`)
+- **Saída real (pós-complementação QA):**
+  ```text
+  [INFO] Running com.finora.application.auth.AuthenticateUserUseCaseTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.822 s -- in com.finora.application.auth.AuthenticateUserUseCaseTest
+  [INFO] Running com.finora.application.auth.GetCurrentUserUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.019 s -- in com.finora.application.auth.GetCurrentUserUseCaseTest
+  [INFO] Running com.finora.application.auth.LogoutUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.014 s -- in com.finora.application.auth.LogoutUseCaseTest
+  [INFO] Running com.finora.application.auth.OpaqueTokenServiceTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.015 s -- in com.finora.application.auth.OpaqueTokenServiceTest
+  [INFO] Running com.finora.application.auth.RefreshSessionUseCaseTest
+  [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.207 s -- in com.finora.application.auth.RefreshSessionUseCaseTest
+  [INFO] Running com.finora.application.auth.RegisterUserUseCaseTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.152 s -- in com.finora.application.auth.RegisterUserUseCaseTest
+  [INFO] Running com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.031 s -- in com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Running com.finora.domain.auth.EmailTest
+  [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.053 s -- in com.finora.domain.auth.EmailTest
+  [INFO] Running com.finora.domain.auth.RefreshTokenTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.035 s -- in com.finora.domain.auth.RefreshTokenTest
+  [INFO] Running com.finora.domain.auth.UserTest
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.015 s -- in com.finora.domain.auth.UserTest
+  [INFO] Running com.finora.FinoraApplicationBootstrapTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.686 s -- in com.finora.FinoraApplicationBootstrapTest
+  [INFO] Running com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.35 s -- in com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Running com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.445 s -- in com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Running com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.377 s -- in com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Running com.finora.infrastructure.security.CookieServiceTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in com.finora.infrastructure.security.CookieServiceTest
+  [INFO] Running com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Running com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.046 s -- in com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Running com.finora.infrastructure.security.RateLimitFilterTest
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.044 s -- in com.finora.infrastructure.security.RateLimitFilterTest
+  [INFO] Running com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.814 s -- in com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Running com.finora.infrastructure.web.auth.AuthControllerTest
+  [INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.020 s -- in com.finora.infrastructure.web.auth.AuthControllerTest
+  [INFO] Running com.finora.infrastructure.web.auth.AuthFlowIT
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.36 s -- in com.finora.infrastructure.web.auth.AuthFlowIT
+  [INFO] Tests run: 168, Failures: 0, Errors: 0, Skipped: 0
+  [INFO] BUILD SUCCESS
+  [INFO] Total time:  01:06 min
+  ```
+
+### 2. Matriz de Validação do DoD (`T-04`)
+
+| Critério do DoD / Requisito | Cobertura de Testes | Evidência / Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| `POST /api/v1/auth/register` retorna `201` + cookie `HttpOnly` e `409` em e-mail duplicado; persiste hash BCrypt (`RF-01`, `CA-02`) | `RegisterUserUseCaseTest` (11), `AuthControllerTest` (16), `AuthFlowIT` (6), `CookieServiceTest` (5) | Valida criação com hash BCrypt (`$2...`), normalização de e-mail, `Set-Cookie` (`finora_refresh_token`, `HttpOnly`, `SameSite=Lax`, `Path=/api/v1/auth`), `409 EMAIL_ALREADY_REGISTERED` em duplicidade (incluindo corrida `DataIntegrityViolationException`), fronteira de 8 chars e 72 bytes UTF-8 (`M-03`) e rejeição `400 VALIDATION_ERROR` para `a@b`/`user@localhost` (`M-01`). | **PASS** |
+| `POST /api/v1/auth/login` retorna `401` genérico sem enumerar contas e equaliza tempo via hash dummy (`RF-02`, `CA-02`) | `AuthenticateUserUseCaseTest` (5), `AuthControllerTest` (16), `AuthFlowIT` (6) | Valida resposta idêntica `401 INVALID_CREDENTIALS` (`"Credenciais inválidas."`) para e-mail inexistente, senha errada e e-mail malformado; verifica chamada a `passwordHasher.matches` com hash dummy `$2a$12$` quando usuário não existe; rejeita payload com campos em branco com `400 VALIDATION_ERROR`. | **PASS** |
+| `POST /api/v1/auth/refresh` rotaciona token, exige `X-Requested-With: finora-web`, persiste apenas SHA-256 e revoga toda `family_id` em reuso (`RF-03`, `RNF-01`, `CA-02`) | `RefreshSessionUseCaseTest` (7), `OpaqueTokenServiceTest` (3), `AuthControllerTest` (16), `AuthFlowIT` (6) | Valida rotação na mesma `family_id`, bloqueio `403 CSRF_HEADER_REQUIRED` sem header ou com valor divergente (`XMLHttpRequest`, `FINORA-WEB`), limpeza do cookie (`Max-Age=0`) em `401`, detecção de reuso (token já revogado e corrida concorrente `markRevoked == false`) revogando toda a `family_id` sem afetar outras famílias de sessão do mesmo usuário, expiração exata na fronteira (`expiresAt == now`), usuário removido e persistência exclusiva de hash SHA-256 de 64 chars hex no PostgreSQL. | **PASS** |
+| `POST /api/v1/auth/logout` exige `X-Requested-With`, revoga token e limpa cookie de forma idempotente (`RF-03`, `CA-02`) | `LogoutUseCaseTest` (3), `AuthControllerTest` (16), `AuthFlowIT` (6) | Valida `403 CSRF_HEADER_REQUIRED` sem header/valor incorreto, revogação do token ativo, `204 No Content` + `Max-Age=0`, idempotência para token ausente/desconhecido/já revogado e recusa `401` em tentativa posterior de `/refresh`. | **PASS** |
+| `GET /api/v1/auth/me` retorna perfil do usuário autenticado e `401` para sessão/usuário inválido (`RF-02`, `RNF-01`) | `GetCurrentUserUseCaseTest` (3), `AuthControllerTest` (16), `AuthFlowIT` (6), `SecurityConfigTest` (4) | Valida `200` com `id`/`name`/`email` do usuário autenticado via Bearer JWT e `401 UNAUTHORIZED` em RFC 7807 quando sem token, token inválido ou usuário inexistente no banco. | **PASS** |
+| Rate limit retorna `429 Too Many Requests` + `Retry-After` em `ProblemDetail` (`RNF-03`, `M-02`) | `RateLimitFilterTest` (10), `AuthFlowIT` (6) | Valida bloqueio na 11ª requisição (IT) e acima do limite configurado (unit) com `429`, `application/problem+json`, `code: RATE_LIMIT_EXCEEDED`, `Retry-After >= 1`, isolamento por `IP:rota`, evicção LRU sem reset global, recusa de `X-Forwarded-For` forjado, bypass de `OPTIONS` e de rotas não-auth, e flag `enabled = false`. | **PASS** |
+| Zero PII/tokens em logs e `toString()` (`RNF-09`, `RNF-01`) | `RegisterUserUseCaseTest`, `AuthControllerTest`, inspeção dos logs reais de `AuthFlowIT` | `AuthSessionResult`, `RegisterRequest` e `LoginRequest` redigem e-mail, senha e tokens em `toString()`; logs JSON de alerta de reuso gravam apenas `familyId`, `userId`, `revokedCount` e `correlationId` (zero tokens ou e-mails). | **PASS** |
+| Regressão das tarefas anteriores (`T-01`, `T-02`, `T-03`) | 11 classes anteriores (99 testes) | 99/99 testes de `T-01`..`T-03` permaneceram verdes sem regressões. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em `backend/src/test/`)
+
+1. **Novas classes de teste unitário:**
+   - `backend/src/test/java/com/finora/application/auth/GetCurrentUserUseCaseTest.java` (+3 testes: busca válida, `userId == null`, usuário inexistente).
+   - `backend/src/test/java/com/finora/application/auth/OpaqueTokenServiceTest.java` (+3 testes: entropia/formato Base64url 43 chars sem padding, determinismo SHA-256 64 chars hex lowercase, rejeição de nulo/em branco).
+2. **Ampliação de casos de borda em testes existentes (`+21 testes`):**
+   - `RegisterUserUseCaseTest`: corrida concorrente `DataIntegrityViolationException -> EmailAlreadyRegisteredException`, senha `null`, fronteira mínima exata de 8 caracteres (`"Abcdef12"`).
+   - `AuthenticateUserUseCaseTest`: verificação explícita da chamada de equalização de tempo (`passwordHasher.matches` com hash dummy `$2a$12$`) e rejeição de comando `null` / senha nula ou em branco.
+   - `RefreshSessionUseCaseTest`: fronteira exata de expiração (`expiresAt == now`) e token ativo cujo usuário foi removido.
+   - `LogoutUseCaseTest`: idempotência quando o refresh token já está revogado.
+   - `CookieServiceTest`: rejeição de token em branco na criação, extração ignorando cookie em branco e limites de `AuthCookieProperties`.
+   - `RateLimitFilterTest`: `enabled = false`, bypass de preflight `OPTIONS`, `resetBuckets()` restaurando cota e validação de fronteiras de `RateLimitProperties`/`maxTrackedKeys`.
+   - `AuthControllerTest`: valores incorretos de `X-Requested-With` (`XMLHttpRequest`, `FINORA-WEB`), `/refresh` e `/logout` sem cookie, `/login` com campos em branco, `/me` com `AuthenticatedUserNotFoundException -> 401` e redação em `toString()` de `RegisterRequest`/`LoginRequest`.
+   - `AuthFlowIT`: validação ponta a ponta de `M-01` (`a@b` -> `400`) e `M-03` (senha > 72 bytes UTF-8 -> `400`) sem persistir usuários, verificação de que apenas SHA-256 é armazenado em `refresh_tokens` e isolamento de revogação de `family_id` (reuso na Família A revoga A sem invalidar Família B do mesmo usuário).
+
+### 4. Observações Não Bloqueantes
+
+- **Higiene de processo (`S-07` em `docs/REVIEW.md`):** Os arquivos de `T-04` (incluindo os testes adicionados pelo QA) seguem na working tree sem commit; recomenda-se commitar a entrega consolidada de `T-04` antes de iniciar `T-05`.
+- **Testcontainers singleton:** `FlywayMigrationIT`, `JdbcAuthRepositoriesIT` e `AuthFlowIT` sobem contêineres PostgreSQL independentes (~41 s somados); consolidar em contêiner compartilhado continua recomendado para reduzir o tempo da suíte nas próximas tarefas.
+
+### 5. Checklist de Saída do `qa-engineer` (`T-04`)
+
+- [x] Escrita restrita exclusivamente a `backend/src/test/` e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% do DoD da `T-04`, `CA-02` e ressalvas `M-01`, `M-02` e `M-03` de `docs/REVIEW.md` cobertos por testes automatizados.
+- [x] Suíte completa executada via `mvn -f backend/pom.xml test` com **168 testes, 0 falhas, 0 erros e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`, `T-02` e `T-03`) preservado integralmente.
+
+Status: APROVADO
