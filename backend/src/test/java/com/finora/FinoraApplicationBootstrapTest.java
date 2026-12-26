@@ -24,6 +24,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -44,6 +45,9 @@ class FinoraApplicationBootstrapTest {
 
     @MockitoBean
     private TransactionOperations transactionOperations;
+
+    @MockitoBean
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private MockMvc mockMvc;

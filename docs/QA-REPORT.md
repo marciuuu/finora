@@ -696,3 +696,157 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-06`) preservado integralmente.
 
 Status: APROVADO
+
+
+
+---
+
+## T-08 — Painel Financeiro Mensal (`GET /api/v1/dashboard/summary`)
+
+- **Data:** 2026-12-26
+- **Requisitos:** `RF-05`, `RNF-02`, `RNF-06`, `RNF-08`, `CA-01`, `CA-03`, `CA-05`, `CA-06` (Modo: `TDD Estrito (Red -> Green -> Refactor)`)
+- **Ressalva de `docs/REVIEW.md` validada em testes:** `M-01` (execução das agregações de totais e de despesas por categoria dentro do mesmo `TransactionTemplate` configurado como `readOnly = true` e `ISOLATION_REPEATABLE_READ`, validação de `month` antes de abrir transação, preservação de snapshot consistente sob escrita concorrente em PostgreSQL real e visibilidade na requisição subsequente).
+
+### 1. Execução da Suíte de Testes
+
+- **Comandos executados:**
+  1. `mvn -B -f backend/pom.xml test -Dtest=*Test` (baseline unitário pré-complementação QA) → `Tests run: 301, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`, `24.672 s`)
+  2. `mvn -B -f backend/pom.xml test` (suíte completa pós-complementação QA, incluindo Testcontainers PostgreSQL 16) → `Tests run: 359, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`, `02:36 min`)
+- **Ambiente:** Java 21.0.2, Spring Boot 3.4.3, Maven Surefire 3.5.2, Testcontainers (`postgres:16-alpine`, PostgreSQL 16.16)
+- **Saída real (suíte completa pós-complementação QA):**
+  ```text
+  [INFO] Running com.finora.application.auth.AuthenticateUserUseCaseTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.660 s -- in com.finora.application.auth.AuthenticateUserUseCaseTest
+  [INFO] Running com.finora.application.auth.GetCurrentUserUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.019 s -- in com.finora.application.auth.GetCurrentUserUseCaseTest
+  [INFO] Running com.finora.application.auth.LogoutUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.014 s -- in com.finora.application.auth.LogoutUseCaseTest
+  [INFO] Running com.finora.application.auth.OpaqueTokenServiceTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in com.finora.application.auth.OpaqueTokenServiceTest
+  [INFO] Running com.finora.application.auth.RefreshSessionUseCaseTest
+  [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.227 s -- in com.finora.application.auth.RefreshSessionUseCaseTest
+  [INFO] Running com.finora.application.auth.RegisterUserUseCaseTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.178 s -- in com.finora.application.auth.RegisterUserUseCaseTest
+  [INFO] Running com.finora.application.finance.CreateTransactionUseCaseTest
+  [INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.839 s -- in com.finora.application.finance.CreateTransactionUseCaseTest
+  [INFO] Running com.finora.application.finance.DeleteTransactionUseCaseTest
+  [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in com.finora.application.finance.DeleteTransactionUseCaseTest
+  [INFO] Running com.finora.application.finance.GetDashboardSummaryUseCaseTest
+  [INFO] Tests run: 19, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.152 s -- in com.finora.application.finance.GetDashboardSummaryUseCaseTest
+  [INFO] Running com.finora.application.finance.GetTransactionUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in com.finora.application.finance.GetTransactionUseCaseTest
+  [INFO] Running com.finora.application.finance.ListCategoriesUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in com.finora.application.finance.ListCategoriesUseCaseTest
+  [INFO] Running com.finora.application.finance.ListTransactionsUseCaseTest
+  [INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in com.finora.application.finance.ListTransactionsUseCaseTest
+  [INFO] Running com.finora.application.finance.UpdateTransactionUseCaseTest
+  [INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.050 s -- in com.finora.application.finance.UpdateTransactionUseCaseTest
+  [INFO] Running com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.024 s -- in com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Running com.finora.domain.auth.EmailTest
+  [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.040 s -- in com.finora.domain.auth.EmailTest
+  [INFO] Running com.finora.domain.auth.RefreshTokenTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.040 s -- in com.finora.domain.auth.RefreshTokenTest
+  [INFO] Running com.finora.domain.auth.UserTest
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.031 s -- in com.finora.domain.auth.UserTest
+  [INFO] Running com.finora.domain.finance.CategoryTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.020 s -- in com.finora.domain.finance.CategoryTest
+  [INFO] Running com.finora.domain.finance.DashboardSummaryTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.018 s -- in com.finora.domain.finance.DashboardSummaryTest
+  [INFO] Running com.finora.domain.finance.DomainFinancePurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in com.finora.domain.finance.DomainFinancePurityTest
+  [INFO] Running com.finora.domain.finance.MoneyTest
+  [INFO] Tests run: 29, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.104 s -- in com.finora.domain.finance.MoneyTest
+  [INFO] Running com.finora.domain.finance.TransactionDateTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.finora.domain.finance.TransactionDateTest
+  [INFO] Running com.finora.domain.finance.TransactionPageTest
+  [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s -- in com.finora.domain.finance.TransactionPageTest
+  [INFO] Running com.finora.domain.finance.TransactionSearchCriteriaTest
+  [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in com.finora.domain.finance.TransactionSearchCriteriaTest
+  [INFO] Running com.finora.domain.finance.TransactionTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.032 s -- in com.finora.domain.finance.TransactionTest
+  [INFO] Running com.finora.domain.idempotency.DomainIdempotencyPurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.022 s -- in com.finora.domain.idempotency.DomainIdempotencyPurityTest
+  [INFO] Running com.finora.domain.idempotency.IdempotencyKeyTest
+  [INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.058 s -- in com.finora.domain.idempotency.IdempotencyKeyTest
+  [INFO] Running com.finora.domain.idempotency.IdempotencyRecordTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s -- in com.finora.domain.idempotency.IdempotencyRecordTest
+  [INFO] Running com.finora.FinoraApplicationBootstrapTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.537 s -- in com.finora.FinoraApplicationBootstrapTest
+  [INFO] Running com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 61.64 s -- in com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Running com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.274 s -- in com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Running com.finora.infrastructure.persistence.JdbcCategoryRepositoryTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.151 s -- in com.finora.infrastructure.persistence.JdbcCategoryRepositoryTest
+  [INFO] Running com.finora.infrastructure.persistence.JdbcIdempotencyRepositoryTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in com.finora.infrastructure.persistence.JdbcIdempotencyRepositoryTest
+  [INFO] Running com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.220 s -- in com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Running com.finora.infrastructure.security.CookieServiceTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.finora.infrastructure.security.CookieServiceTest
+  [INFO] Running com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Running com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.036 s -- in com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Running com.finora.infrastructure.security.RateLimitFilterTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.033 s -- in com.finora.infrastructure.security.RateLimitFilterTest
+  [INFO] Running com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.562 s -- in com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Running com.finora.infrastructure.web.auth.AuthControllerTest
+  [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.518 s -- in com.finora.infrastructure.web.auth.AuthControllerTest
+  [INFO] Running com.finora.infrastructure.web.auth.AuthFlowIT
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 16.29 s -- in com.finora.infrastructure.web.auth.AuthFlowIT
+  [INFO] Running com.finora.infrastructure.web.finance.CategoryApiIT
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.846 s -- in com.finora.infrastructure.web.finance.CategoryApiIT
+  [INFO] Running com.finora.infrastructure.web.finance.CategoryControllerTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.170 s -- in com.finora.infrastructure.web.finance.CategoryControllerTest
+  [INFO] Running com.finora.infrastructure.web.finance.DashboardApiIT
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 10.56 s -- in com.finora.infrastructure.web.finance.DashboardApiIT
+  [INFO] Running com.finora.infrastructure.web.finance.DashboardControllerTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.148 s -- in com.finora.infrastructure.web.finance.DashboardControllerTest
+  [INFO] Running com.finora.infrastructure.web.finance.TransactionApiIT
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.63 s -- in com.finora.infrastructure.web.finance.TransactionApiIT
+  [INFO] Running com.finora.infrastructure.web.finance.TransactionControllerTest
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.400 s -- in com.finora.infrastructure.web.finance.TransactionControllerTest
+  [INFO] Running com.finora.infrastructure.web.finance.TransactionHistoryCrudIT
+  [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.48 s -- in com.finora.infrastructure.web.finance.TransactionHistoryCrudIT
+  [INFO] Tests run: 359, Failures: 0, Errors: 0, Skipped: 0
+  [INFO] BUILD SUCCESS
+  [INFO] Total time:  02:36 min
+  ```
+
+### 2. Matriz de Validação do DoD (`T-08`)
+
+| Critério do DoD / Requisito | Cobertura de Testes | Evidência / Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| Agrega apenas transações ativas (`deleted_at IS NULL`) do usuário autenticado dentro do intervalo exato `[primeiroDiaMes, ultimoDiaMes]` (`RF-05`, `RNF-02`, `RNF-08`, `CA-03`, `CA-05`, `CA-06`) | `GetDashboardSummaryUseCaseTest` (19), `DashboardApiIT` (6) | Inclui fronteiras `2026-04-01` e `2026-04-30`, exclui meses adjacentes (`2026-03-31`, `2026-05-01`), trata ano bissexto (`2024-02-29`), isola Usuário A e Usuário B (`CA-03`), exclui tanto `INCOME` quanto `EXPENSE` com soft delete (`CA-05`), e separa corretamente `INCOME` vs `EXPENSE` em categoria `BOTH` (`Outros`) sem somar receita em `expensesByCategory`. | **PASS** |
+| Precisão decimal (`CA-01`, `RNF-06`): `balance = totalIncome - totalExpense` exato em `BigDecimal`, `expensesByCategory` com `total` e `percentage` em `RoundingMode.HALF_EVEN` | `DashboardSummaryTest` (5), `GetDashboardSummaryUseCaseTest` (19), `DashboardApiIT` (6), `DomainFinancePurityTest` (1) | Valida exatidão decimal (`3200.00 - 1450.50 = 1749.50`, `0.10 + 0.20 = 0.30`, saldo negativo `-0.30` / `-0.22` / `-150.75`), empates `HALF_EVEN` (`12.505 -> 12.50`, `12.515 -> 12.52`, `0.1050 -> 0.10`, `0.3150 -> 0.32`), ordenação `total DESC, categoryName ASC`, e zero `float`/`double` em `domain/finance/`. | **PASS** |
+| Valores monetários e percentuais serializados estritamente como string decimal em JSON e padrão de mês atual em `America/Sao_Paulo` (`RF-05`, `RNF-06`) | `GetDashboardSummaryUseCaseTest` (19), `DashboardControllerTest` (5), `DashboardApiIT` (6) | Verifica `.isString()` para `totalIncome`, `totalExpense`, `balance`, `expensesByCategory[].total` e `expensesByCategory[].percentage`, ausência de `userId`, mês vazio retornando `"0.00"` e `expensesByCategory: []`, mês apenas com receita retornando `expensesByCategory: []`, e virada exata de mês em `America/Sao_Paulo` (`2026-05-01T01:30:00Z -> 2026-04` vs `2026-05-01T03:00:00Z -> 2026-05`). | **PASS** |
+| Mês inválido retorna `400 VALIDATION_ERROR` em RFC 7807 sem abrir transação, autenticação obrigatória (`401`) e erro inesperado sanitizado (`500`) (`RF-05`, `RNF-09`) | `GetDashboardSummaryUseCaseTest` (19), `DashboardControllerTest` (5), `DashboardApiIT` (6) | Rejeita 11 formatos inválidos (`2026-4`, `2026-13`, `2026-00`, `26-04`, `2026/04`, `2026-04-01`, `abc`, `+2026-04`, `-2026-04`, `abcd-01`, `2026-04a`) sem interagir com `transactionManager`/`transactionRepository`; rota exige Bearer JWT (`401 UNAUTHORIZED`); exceção inesperada retorna `500 INTERNAL_SERVER_ERROR` sem stack trace nem detalhes internos. | **PASS** |
+| Consistência de snapshot sob escrita concorrente (`M-01` de `docs/REVIEW.md`) | `GetDashboardSummaryUseCaseTest` (19), `DashboardApiIT` (6) | Valida `readOnly = true` + `ISOLATION_REPEATABLE_READ` no `TransactionTemplate`, rollback em exceção de repositório, snapshot consistente em PostgreSQL real quando uma escrita concorre entre `summarizeMonthlyTotals` e `summarizeMonthlyExpensesByCategory`, e consistência na requisição HTTP subsequente. | **PASS** |
+| Regressão das tarefas anteriores (`T-01`..`T-07`) | 45 classes anteriores (329 testes) | 329/329 testes anteriores permaneceram verdes sem regressões. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em `backend/src/test/`)
+
+1. **`GetDashboardSummaryUseCaseTest.java` (+7 execuções):**
+   - Ampliados formatos inválidos de mês (`-2026-04`, `abcd-01`, `2026-04a`).
+   - Adicionado `rollsOverToNewMonthAtExactSaoPauloMidnightBoundary` (fronteira exata `00:00:00-03:00` / `03:00:00Z`).
+   - Adicionado `computesNegativeBalanceAndHalfEvenScaleFromFourDecimalTotals` (saldo negativo e `HALF_EVEN` a partir de 4 casas decimais).
+   - Adicionado `rejectsNullUserIdAndNullDependenciesWithoutStartingTransaction` (guardas de nulidade sem abrir transação).
+   - Adicionado `rollsBackTransactionWhenRepositoryThrowsDuringAggregation` (verificação explícita de `rollback`).
+2. **`DashboardControllerTest.java` (+2 testes + asserções estritas):**
+   - Adicionadas asserções explícitas `.isString()` em todos os campos monetários e percentuais.
+   - Adicionados `serializesNegativeBalanceAsDecimalStringAndPassesBlankMonthToUseCase` e `mapsUnexpectedErrorTo500ProblemDetailWithoutLeakingDetails`.
+3. **`DashboardApiIT.java` (+1 teste + ampliação de soft delete):**
+   - Ampliado `isolatesSummaryBetweenUsersAndExcludesSoftDeletedTransactions` para cobrir soft delete de `INCOME` além de `EXPENSE`.
+   - Adicionado `handlesIncomeOnlyNegativeBalanceBothCategorySeparationAndDecimalPrecision` cobrindo em PostgreSQL real: mês somente com receita, mês somente com despesa e saldo negativo + armadilha clássica IEEE-754 (`0.10 + 0.20 = 0.30`), e separação de `INCOME`/`EXPENSE` na categoria `BOTH` (`Outros`).
+
+### 4. Checklist de Saída do `qa-engineer` (`T-08`)
+
+- [x] Escrita restrita exclusivamente a `backend/src/test/` e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% do DoD da `T-08`, `CA-01`, `CA-03`, `CA-05`, `CA-06` e ressalva `M-01` de `docs/REVIEW.md` cobertos por testes automatizados.
+- [x] Suíte completa executada via `mvn -B -f backend/pom.xml test` com **359 testes, 0 falhas, 0 erros e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-07`) preservado integralmente.
+
+Status: APROVADO

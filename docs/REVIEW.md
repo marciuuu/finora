@@ -439,3 +439,16 @@ Nenhum.
 - **M-01 — [RESOLVIDO]** PATCHes concorrentes não perdem mais atualizações: `UpdateTransactionUseCase` executa em transação e lê a linha com `SELECT ... FOR UPDATE`; `updateActive` também exige `updated_at = :expectedUpdatedAt`. O teste de integração concorrente verifica atualização simultânea de campos distintos e rejeita escrita obsoleta.
 
 ## Veredito: APROVADO
+
+---
+
+## T-08
+
+- **Escopo:** diff local do dashboard mensal e da correção de consistência concorrente; revisão estática. Maven não executado.
+- **Evidência:** suíte completa (349 testes) informada pelo usuário como aprovada; não reexecutada.
+
+### Achados
+
+- **M-01 — [RESOLVIDO]** As agregações de totais e categorias agora executam dentro do mesmo `TransactionTemplate`, configurado como `readOnly` e `ISOLATION_REPEATABLE_READ`. O mês é validado antes de abrir a transação. O teste de integração força uma escrita concorrente entre as consultas e verifica que ambas continuam refletindo o mesmo snapshot; a requisição seguinte observa a escrita confirmada.
+
+Veredito: APROVADO

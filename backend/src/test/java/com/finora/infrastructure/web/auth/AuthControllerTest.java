@@ -44,6 +44,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -57,6 +58,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private TransactionOperations transactionOperations;
+
+    @MockitoBean
+    private PlatformTransactionManager transactionManager;
 
     @MockitoBean
     private RegisterUserUseCase registerUserUseCase;

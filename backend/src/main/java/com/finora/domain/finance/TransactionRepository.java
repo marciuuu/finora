@@ -1,6 +1,8 @@
 package com.finora.domain.finance;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,4 +19,12 @@ public interface TransactionRepository {
     boolean updateActive(Transaction transaction, Instant expectedUpdatedAt);
 
     boolean softDelete(UUID id, UUID userId, Instant deletedAt);
+
+    MonthlyTotals summarizeMonthlyTotals(UUID userId, LocalDate fromInclusive, LocalDate toInclusive);
+
+    List<CategoryExpenseTotal> summarizeMonthlyExpensesByCategory(
+            UUID userId,
+            LocalDate fromInclusive,
+            LocalDate toInclusive
+    );
 }

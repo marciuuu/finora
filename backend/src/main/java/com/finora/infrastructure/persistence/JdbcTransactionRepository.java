@@ -1,7 +1,9 @@
 package com.finora.infrastructure.persistence;
 
+import com.finora.domain.finance.CategoryExpenseTotal;
 import com.finora.domain.finance.CurrencyCode;
 import com.finora.domain.finance.Money;
+import com.finora.domain.finance.MonthlyTotals;
 import com.finora.domain.finance.Transaction;
 import com.finora.domain.finance.TransactionDate;
 import com.finora.domain.finance.TransactionPage;
@@ -166,6 +168,62 @@ public class JdbcTransactionRepository implements TransactionRepository {
                 .param("userId", userId)
                 .update();
         return updatedRows == 1;
+    }
+
+    @Override
+    public MonthlyTotals summarizeMonthlyTotals(UUID userId, LocalDate fromInclusive, LocalDate toInclusive) {
+        return jdbcClient.sql("""
+                        SELECT
+                            COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0) AS total_income,
+                            COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0) AS total_expense
+                        FROM transactions
+                        WHERE user_id = :userId
+                          AND deleted_at IS NULL
+                          AND occurred_at >= :fromDate
+                          AND occurred_at <= :toDate
+                        """)
+                .param("userId", userId)
+                .param("fromDate", fromInclusive)
+                .param("toDate", toInclusive)
+                .query((rs, rowNum) -> new MonthlyTotals(
+                        rs.getBigDecimal("total_income"),
+                        rs.getBigDecimal("total_expense")
+                ))
+                .single();
+    }
+
+    @Override
+    public List<CategoryExpenseTotal> summarizeMonthlyExpensesByCategory(
+            UUID userId,
+            LocalDate fromInclusive,
+            LocalDate toInclusive
+    ) {
+        return jdbcClient.sql("""
+                        SELECT
+                            c.id AS category_id,
+                            c.name AS category_name,
+                            c.icon_key AS icon_key,
+                            SUM(t.amount) AS total
+                        FROM transactions t
+                        JOIN categories c ON c.id = t.category_id
+                        WHERE t.user_id = :userId
+                          AND t.deleted_at IS NULL
+                          AND t.type = 'EXPENSE'
+                          AND t.occurred_at >= :fromDate
+                          AND t.occurred_at <= :toDate
+                        GROUP BY c.id, c.name, c.icon_key
+                        ORDER BY total DESC, c.name ASC
+                        """)
+                .param("userId", userId)
+                .param("fromDate", fromInclusive)
+                .param("toDate", toInclusive)
+                .query((rs, rowNum) -> new CategoryExpenseTotal(
+                        rs.getObject("category_id", UUID.class),
+                        rs.getString("category_name"),
+                        rs.getString("icon_key"),
+                        rs.getBigDecimal("total")
+                ))
+                .list();
     }
 
     private WhereClause buildFilterClause(TransactionSearchCriteria criteria) {
