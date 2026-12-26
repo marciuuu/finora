@@ -21,6 +21,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -28,12 +30,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final String AUTH_PATH_PREFIX = "/api/v1/auth/";
+    private static final String TRANSACTIONS_PATH = "/api/v1/transactions";
+    private static final String TRANSACTIONS_PATH_PREFIX = "/api/v1/transactions/";
     private static final int DEFAULT_MAX_TRACKED_KEYS = 10_000;
 
     private final RateLimitProperties properties;
     private final ProblemDetailFactory problemDetailFactory;
     private final ObjectMapper objectMapper;
-    private final Map<String, Bucket> authBuckets;
+    private final Map<String, Bucket> buckets;
 
     @Autowired
     public RateLimitFilter(
@@ -56,7 +60,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.properties = properties;
         this.problemDetailFactory = problemDetailFactory;
         this.objectMapper = objectMapper;
-        this.authBuckets = new LinkedHashMap<>(16, 0.75f, true) {
+        this.buckets = new LinkedHashMap<>(16, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, Bucket> eldest) {
                 return size() > maxTrackedKeys;
@@ -70,7 +74,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return true;
         }
         String path = request.getRequestURI();
-        return path == null || !path.startsWith(AUTH_PATH_PREFIX);
+        if (path == null) {
+            return true;
+        }
+        if (isAuthPath(path)) {
+            return false;
+        }
+        return !(isTransactionPath(path) && isMutationMethod(request.getMethod()));
     }
 
     @Override
@@ -79,7 +89,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        Bucket bucket = resolveAuthBucket(resolveBucketKey(request));
+        BucketTarget target = resolveBucketTarget(request);
+        if (target == null) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        Bucket bucket = resolveBucket(target.key(), target.requestsPerMinute());
         ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
         if (probe.isConsumed()) {
             filterChain.doFilter(request, response);
@@ -91,32 +107,59 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     public void resetBuckets() {
-        synchronized (authBuckets) {
-            authBuckets.clear();
+        synchronized (buckets) {
+            buckets.clear();
         }
     }
 
-    private Bucket resolveAuthBucket(String key) {
-        synchronized (authBuckets) {
-            return authBuckets.computeIfAbsent(key, ignored -> createAuthBucket());
+    private BucketTarget resolveBucketTarget(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        if (isAuthPath(path)) {
+            return new BucketTarget(resolveAuthBucketKey(request), properties.authRequestsPerMinute());
+        }
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof AuthenticatedUser user)) {
+            return null;
+        }
+        return new BucketTarget("tx:" + user.userId(), properties.transactionMutationsPerMinute());
+    }
+
+    private Bucket resolveBucket(String key, int requestsPerMinute) {
+        synchronized (buckets) {
+            return buckets.computeIfAbsent(key, ignored -> createBucket(requestsPerMinute));
         }
     }
 
-    private Bucket createAuthBucket() {
+    private Bucket createBucket(int requestsPerMinute) {
         Bandwidth limit = Bandwidth.builder()
-                .capacity(properties.authRequestsPerMinute())
-                .refillGreedy(properties.authRequestsPerMinute(), Duration.ofMinutes(1))
+                .capacity(requestsPerMinute)
+                .refillGreedy(requestsPerMinute, Duration.ofMinutes(1))
                 .build();
         return Bucket.builder().addLimit(limit).build();
     }
 
-    private String resolveBucketKey(HttpServletRequest request) {
+    private String resolveAuthBucketKey(HttpServletRequest request) {
         // Uses getRemoteAddr() without trusting raw X-Forwarded-For; behind a trusted proxy/LB,
         // enable server.forward-headers-strategy=framework (or native) so Spring/Tomcat resolves the client IP safely.
         String remoteAddr = request.getRemoteAddr();
         String clientIp = (remoteAddr != null && !remoteAddr.isBlank()) ? remoteAddr : "unknown";
         String path = request.getRequestURI() != null ? request.getRequestURI() : "";
-        return clientIp + ":" + path;
+        return "auth:" + clientIp + ":" + path;
+    }
+
+    private static boolean isAuthPath(String path) {
+        return path != null && path.startsWith(AUTH_PATH_PREFIX);
+    }
+
+    private static boolean isTransactionPath(String path) {
+        return TRANSACTIONS_PATH.equals(path) || path.startsWith(TRANSACTIONS_PATH_PREFIX);
+    }
+
+    private static boolean isMutationMethod(String method) {
+        return "POST".equalsIgnoreCase(method)
+                || "PUT".equalsIgnoreCase(method)
+                || "PATCH".equalsIgnoreCase(method)
+                || "DELETE".equalsIgnoreCase(method);
     }
 
     private void writeRateLimitExceeded(
@@ -139,5 +182,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         objectMapper.writeValue(response.getWriter(), problem);
+    }
+
+    private record BucketTarget(String key, int requestsPerMinute) {
     }
 }

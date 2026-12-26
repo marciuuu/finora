@@ -395,3 +395,28 @@ Nenhum.
 ## Veredito: APROVADO
 
 Nenhum achado `Crítico`. Recomenda-se tratar **M-01** e **M-03** antes de iniciar T-06 (primeira superfície que aceita valores e `categoryId` do cliente) e **M-02** até o gate final.
+
+---
+
+# REVIEW — Tarefa `T-06` (Registro Idempotente de Transações)
+
+- **Revisor:** `code-reviewer` (auditoria estática; escrita apenas nesta seção do arquivo)
+- **Referências:** `docs/SPEC.md` (RF-06, RNF-02, RNF-06, RNF-07, RNF-09, CA-01, CA-03, CA-04, §8.5 e §10.1), `docs/TASKS.md` (T-06)
+- **Escopo:** alterações locais da T-06 em `backend/src/main/` e `backend/src/test/`; verificação das correções M-01, M-02 e M-03.
+- **Evidência:** revisão estática do código e do teste PostgreSQL `TransactionApiIT.rollsBackSavedTransactionWhenOriginalReservationWasReplacedBeforeMarkCompleted`. Suíte Maven completa informada como aprovada pelo usuário; não executada nesta revisão.
+
+## Achados
+
+### Crítico
+
+Nenhum.
+
+### Médio
+
+- **M-01 — [RESOLVIDO]** `releaseInProgress` agora exige `reservationId`, além de `userId`, chave e estado `IN_PROGRESS`, impedindo uma requisição antiga de apagar uma reserva substituta.
+- **M-02 — [RESOLVIDO]** O TTL curto de `IN_PROGRESS` não permite mais que uma requisição antiga confirme a transação depois que sua reserva expirou e foi substituída: `markCompleted` usa o fencing token `id = :reservationId`; se nenhuma linha for atualizada, o use case lança `IdempotencyConflictException` dentro da mesma transação do `save`, provocando rollback. O teste real em PostgreSQL confirma que a transação é revertida e a reserva nova permanece intacta.
+- **M-03 — [RESOLVIDO]** O use case exige `TransactionOperations` injetado; foi removido o fallback `withoutTransaction`, garantindo que gravação da transação e conclusão da idempotência dependam de transação configurada.
+
+## Veredito: APROVADO
+
+M-01, M-02 e M-03 resolvidos. Nenhum achado Crítico ou Médio remanescente identificado no escopo desta revisão.

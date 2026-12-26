@@ -4,7 +4,11 @@ import com.finora.application.auth.AuthenticatedUserNotFoundException;
 import com.finora.application.auth.EmailAlreadyRegisteredException;
 import com.finora.application.auth.InvalidCredentialsException;
 import com.finora.application.auth.InvalidRefreshTokenException;
+import com.finora.application.finance.IdempotencyConflictException;
+import com.finora.application.finance.InvalidIdempotencyKeyException;
+import com.finora.application.finance.TransactionValidationException;
 import com.finora.domain.DomainValidationException;
+import com.finora.domain.finance.IncompatibleCategoryTypeException;
 import com.finora.infrastructure.security.CookieService;
 import com.finora.infrastructure.web.ProblemDetailFactory.ProblemSpec;
 import com.finora.infrastructure.web.auth.MissingRequestedWithHeaderException;
@@ -276,6 +280,69 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "csrf-header-required",
                 "CSRF_HEADER_REQUIRED",
                 "Cabeçalho de segurança ausente",
+                ex.getMessage()
+        );
+        return toProblemResponse(problemDetailFactory.create(spec, request));
+    }
+
+    @ExceptionHandler(TransactionValidationException.class)
+    public ResponseEntity<ProblemDetail> handleTransactionValidation(
+            TransactionValidationException ex,
+            HttpServletRequest request
+    ) {
+        List<FieldErrorDetail> errors = ex.errors().stream()
+                .map(error -> new FieldErrorDetail(error.field(), error.message()))
+                .toList();
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.BAD_REQUEST,
+                "validation-error",
+                "VALIDATION_ERROR",
+                "Dados inválidos",
+                "Verifique os campos destacados."
+        );
+        return toProblemResponse(problemDetailFactory.create(spec, request, errors));
+    }
+
+    @ExceptionHandler(InvalidIdempotencyKeyException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidIdempotencyKey(
+            InvalidIdempotencyKeyException ex,
+            HttpServletRequest request
+    ) {
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.BAD_REQUEST,
+                "invalid-idempotency-key",
+                "INVALID_IDEMPOTENCY_KEY",
+                "Chave de idempotência inválida",
+                ex.getMessage()
+        );
+        return toProblemResponse(problemDetailFactory.create(spec, request));
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<ProblemDetail> handleIdempotencyConflict(
+            IdempotencyConflictException ex,
+            HttpServletRequest request
+    ) {
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.CONFLICT,
+                ex.typeSlug(),
+                ex.code(),
+                ex.title(),
+                ex.getMessage()
+        );
+        return toProblemResponse(problemDetailFactory.create(spec, request));
+    }
+
+    @ExceptionHandler(IncompatibleCategoryTypeException.class)
+    public ResponseEntity<ProblemDetail> handleIncompatibleCategoryType(
+            IncompatibleCategoryTypeException ex,
+            HttpServletRequest request
+    ) {
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "incompatible-category-type",
+                "INCOMPATIBLE_CATEGORY_TYPE",
+                "Categoria incompatível",
                 ex.getMessage()
         );
         return toProblemResponse(problemDetailFactory.create(spec, request));

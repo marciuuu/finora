@@ -417,3 +417,134 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`, `T-02`, `T-03` e `T-04`) preservado integralmente.
 
 Status: APROVADO
+
+
+---
+
+## T-06 — Registro Idempotente de Transações (`POST /api/v1/transactions`) + Rate Limit
+
+- **Data:** 2026-12-25
+- **Requisitos:** `RF-06`, `RNF-03`, `RNF-06`, `RNF-07`, `RNF-09`, `CA-04`, `CA-06` (Modo: `TDD Estrito (Red -> Green -> Refactor)`)
+- **Ressalvas de `docs/REVIEW.md` validadas em testes:** `M-01` (`releaseInProgress` exigindo `reservationId` além de `userId`, `idempotency_key` e `status = 'IN_PROGRESS'`), `M-02` (`markCompleted` com fencing token `id = :reservationId` provocando rollback da transação salva em PostgreSQL real quando a reserva original foi substituída) e `M-03` (`CreateTransactionUseCase` exigindo `TransactionOperations` injetado sem fallback silencioso).
+
+### 1. Execução da Suíte de Testes
+
+- **Comandos executados:**
+  1. `mvn -B -f backend/pom.xml test -Dtest=*Test` (baseline unitário pré-complementação QA) → `Tests run: 241, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`, `16.266 s`)
+  2. `mvn -B -f backend/pom.xml test-compile` (pós-complementação QA) → `BUILD SUCCESS` (`16.011 s`)
+  3. `mvn -B -f backend/pom.xml test` (suíte completa pós-complementação QA, incluindo Testcontainers PostgreSQL 16) → `Tests run: 288, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`, `01:28 min`)
+- **Ambiente:** Java 21.0.2, Spring Boot 3.4.3, Maven Surefire 3.5.2, Testcontainers (`postgres:16-alpine`)
+- **Saída real (suíte completa pós-complementação QA):**
+  ```text
+  [INFO] Running com.finora.application.auth.AuthenticateUserUseCaseTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.339 s -- in com.finora.application.auth.AuthenticateUserUseCaseTest
+  [INFO] Running com.finora.application.auth.GetCurrentUserUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.019 s -- in com.finora.application.auth.GetCurrentUserUseCaseTest
+  [INFO] Running com.finora.application.auth.LogoutUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.023 s -- in com.finora.application.auth.LogoutUseCaseTest
+  [INFO] Running com.finora.application.auth.OpaqueTokenServiceTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.finora.application.auth.OpaqueTokenServiceTest
+  [INFO] Running com.finora.application.auth.RefreshSessionUseCaseTest
+  [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.220 s -- in com.finora.application.auth.RefreshSessionUseCaseTest
+  [INFO] Running com.finora.application.auth.RegisterUserUseCaseTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.161 s -- in com.finora.application.auth.RegisterUserUseCaseTest
+  [INFO] Running com.finora.application.finance.CreateTransactionUseCaseTest
+  [INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.830 s -- in com.finora.application.finance.CreateTransactionUseCaseTest
+  [INFO] Running com.finora.application.finance.ListCategoriesUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.018 s -- in com.finora.application.finance.ListCategoriesUseCaseTest
+  [INFO] Running com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.019 s -- in com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Running com.finora.domain.auth.EmailTest
+  [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.048 s -- in com.finora.domain.auth.EmailTest
+  [INFO] Running com.finora.domain.auth.RefreshTokenTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in com.finora.domain.auth.RefreshTokenTest
+  [INFO] Running com.finora.domain.auth.UserTest
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.030 s -- in com.finora.domain.auth.UserTest
+  [INFO] Running com.finora.domain.finance.CategoryTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.finora.domain.finance.CategoryTest
+  [INFO] Running com.finora.domain.finance.DashboardSummaryTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.022 s -- in com.finora.domain.finance.DashboardSummaryTest
+  [INFO] Running com.finora.domain.finance.DomainFinancePurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.finora.domain.finance.DomainFinancePurityTest
+  [INFO] Running com.finora.domain.finance.MoneyTest
+  [INFO] Tests run: 29, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.073 s -- in com.finora.domain.finance.MoneyTest
+  [INFO] Running com.finora.domain.finance.TransactionDateTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in com.finora.domain.finance.TransactionDateTest
+  [INFO] Running com.finora.domain.finance.TransactionTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.finora.domain.finance.TransactionTest
+  [INFO] Running com.finora.domain.idempotency.DomainIdempotencyPurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.finora.domain.idempotency.DomainIdempotencyPurityTest
+  [INFO] Running com.finora.domain.idempotency.IdempotencyKeyTest
+  [INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.044 s -- in com.finora.domain.idempotency.IdempotencyKeyTest
+  [INFO] Running com.finora.domain.idempotency.IdempotencyRecordTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.018 s -- in com.finora.domain.idempotency.IdempotencyRecordTest
+  [INFO] Running com.finora.FinoraApplicationBootstrapTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.446 s -- in com.finora.FinoraApplicationBootstrapTest
+  [INFO] Running com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.57 s -- in com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Running com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.856 s -- in com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Running com.finora.infrastructure.persistence.JdbcCategoryRepositoryTest
+  [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.134 s -- in com.finora.infrastructure.persistence.JdbcCategoryRepositoryTest
+  [INFO] Running com.finora.infrastructure.persistence.JdbcIdempotencyRepositoryTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in com.finora.infrastructure.persistence.JdbcIdempotencyRepositoryTest
+  [INFO] Running com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.243 s -- in com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Running com.finora.infrastructure.security.CookieServiceTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in com.finora.infrastructure.security.CookieServiceTest
+  [INFO] Running com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Running com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.047 s -- in com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Running com.finora.infrastructure.security.RateLimitFilterTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.045 s -- in com.finora.infrastructure.security.RateLimitFilterTest
+  [INFO] Running com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.532 s -- in com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Running com.finora.infrastructure.web.auth.AuthControllerTest
+  [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.985 s -- in com.finora.infrastructure.web.auth.AuthControllerTest
+  [INFO] Running com.finora.infrastructure.web.auth.AuthFlowIT
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 16.55 s -- in com.finora.infrastructure.web.auth.AuthFlowIT
+  [INFO] Running com.finora.infrastructure.web.finance.CategoryApiIT
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.716 s -- in com.finora.infrastructure.web.finance.CategoryApiIT
+  [INFO] Running com.finora.infrastructure.web.finance.CategoryControllerTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.236 s -- in com.finora.infrastructure.web.finance.CategoryControllerTest
+  [INFO] Running com.finora.infrastructure.web.finance.TransactionApiIT
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 12.21 s -- in com.finora.infrastructure.web.finance.TransactionApiIT
+  [INFO] Running com.finora.infrastructure.web.finance.TransactionControllerTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.161 s -- in com.finora.infrastructure.web.finance.TransactionControllerTest
+  [INFO] Tests run: 288, Failures: 0, Errors: 0, Skipped: 0
+  [INFO] BUILD SUCCESS
+  [INFO] Total time:  01:28 min
+  ```
+
+### 2. Matriz de Validação do DoD (`T-06`)
+
+| Critério do DoD / Requisito | Cobertura de Testes | Evidência / Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| `domain/idempotency/` puro (zero Spring/Jakarta/SQL) e invariantes de `IdempotencyKey` / `IdempotencyRecord` (`RNF-07`, `RNF-10`) | `DomainIdempotencyPurityTest` (1), `IdempotencyKeyTest` (14), `IdempotencyRecordTest` (3) | Zero imports proibidos; valida UUID v4 + variante IETF (`2`) rejeitando nulo/vazio/v1/v3/v5/nil e variantes não-IETF (`0`, `6`); valida transições `IN_PROGRESS` (TTL 60 s) -> `COMPLETED` (TTL 24 h), proibição de completar duas vezes, normalização de hash SHA-256 e validações de TTL/timestamps/payloads. | **PASS** |
+| Header `Idempotency-Key` (UUID v4) obrigatório em `POST /api/v1/transactions` (`RNF-07`, `CA-04`) | `CreateTransactionUseCaseTest` (16), `TransactionControllerTest` (4), `TransactionApiIT` (10) | Ausente ou inválido retorna `400 BAD_REQUEST` (`code: INVALID_IDEMPOTENCY_KEY`) em RFC 7807 sem acionar persistência; rota exige Bearer JWT (`401 UNAUTHORIZED` sem token). | **PASS** |
+| Retry com mesma `Idempotency-Key` e mesmo payload retorna `201` original + `Idempotency-Replayed: true` com exatamente 1 linha no PostgreSQL (`RNF-07`, `RNF-06`, `CA-04`, `CA-06`) | `CreateTransactionUseCaseTest`, `TransactionControllerTest`, `TransactionApiIT` | Primeiro `POST` retorna `201` sem `Idempotency-Replayed` e grava `NUMERIC(19,4)` (`45.9000`); replay retorna corpo JSON idêntico + `Idempotency-Replayed: true` com `COUNT(*) == 1`; normalização canônica de espaços/caixa de UUID/descrição em branco garante replay consistente; mesma chave usada por dois usuários distintos isola escopo por `(user_id, idempotency_key)`. | **PASS** |
+| Payload divergente ou chave `IN_PROGRESS` retorna `409 Conflict` (`CA-04`, `RNF-07`) | `CreateTransactionUseCaseTest`, `TransactionControllerTest`, `TransactionApiIT` | Payload diferente retorna `409` (`IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD`); chave `IN_PROGRESS` ou corrida intermediária retorna `409` (`IDEMPOTENCY_IN_PROGRESS`); chave expirada (`COMPLETED` > 24 h ou `IN_PROGRESS` > 60 s) é limpa e aceita como nova requisição. | **PASS** |
+| Erro `400`/`422`/`5xx` libera chave `IN_PROGRESS` para retry e fencing token impede corrupção concorrente (`CA-04`, `M-01`, `M-02`, `M-03`) | `CreateTransactionUseCaseTest`, `JdbcIdempotencyRepositoryTest` (4), `TransactionApiIT` | Após `400` de validação ou `422` de categoria incompatível, retry com mesma chave e payload corrigido cria com `201`; falha de persistência (`RuntimeException`/`Error`) libera apenas o `reservationId` exato (`M-01`); se `markCompleted` atualiza 0 linhas por reserva substituída, lança `409` dentro da transação provocando rollback da transação no PostgreSQL real (`M-02`); `TransactionOperations` obrigatório (`M-03`). | **PASS** |
+| Categoria incompatível retorna `422`, categoria privada de outro usuário é bloqueada (anti-IDOR) e mensagens exatas da seção 8.7 (`RF-06`, `CA-03`, `§8.7`) | `CreateTransactionUseCaseTest`, `TransactionControllerTest`, `TransactionApiIT` | Categoria `INCOME` em `EXPENSE` retorna `422 INCOMPATIBLE_CATEGORY_TYPE`; categoria `BOTH` (`Outros`) aceita `EXPENSE` e `INCOME`; categoria privada de Usuário B retorna `400 VALIDATION_ERROR` (`Selecione uma categoria.`) e libera chave; mensagens exatas verificadas para `amount` (`Informe um valor maior que zero.`), `categoryId` (`Selecione uma categoria.`), `occurredAt` (`Verifique a data informada.`) e `description` (`A descrição deve ter no máximo 200 caracteres.`, fronteira 200 vs 201); payload de resposta sem vazamento de `userId`/`deletedAt` e `occurredAt` em ISO-8601. | **PASS** |
+| Rate limit (Bucket4j) em mutações de `/api/v1/transactions/**` por usuário autenticado (`RNF-03`, `RNF-09`) | `RateLimitFilterTest` (13), `TransactionApiIT` (10) | `POST`, `PATCH` e `DELETE` compartilham cota por `userId` e retornam `429 RATE_LIMIT_EXCEEDED` + `Retry-After` em RFC 7807 ao exceder o limite; Usuário B mantém balde isolado; `GET` e `OPTIONS` não são bloqueados; requisições não autenticadas seguem para o `401` do Spring Security. | **PASS** |
+| Regressão das tarefas anteriores (`T-01`..`T-05`) | 31 classes anteriores (235 testes) | 235/235 testes anteriores permaneceram verdes sem regressões. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em `backend/src/test/`)
+
+1. **`IdempotencyKeyTest.java` (+3 execuções):** adicionada rejeição de UUID v4 com variantes não-IETF (`0` e `6`) e validação do contrato `equals`/`hashCode`/`toString`.
+2. **`IdempotencyRecordTest.java` (+1 teste abrangente):** adicionadas validações de transição inválida (`COMPLETED -> complete` -> `IllegalStateException`), TTL zero/negativo/nulo, `isExpired(null)`, `matchesRequestHash(null)` e normalização de caixa/espaços, além das invariantes de `IdempotencyReservation` e `IdempotencyCompletion`.
+3. **`JdbcIdempotencyRepositoryTest.java` (+1 teste):** adicionada verificação de guarda de nulos em `markCompleted(null, ...)` e `markCompleted(..., null)` sem interação com `JdbcClient`.
+4. **`CreateTransactionUseCaseTest.java` (+4 testes):** adicionados testes de equivalência canônica de hash no replay (trim, caixa de UUID, descrição em branco vs `null`), fronteira exata de descrição com 200 caracteres + categoria `BOTH` para `EXPENSE`/`INCOME`, validação de `type`/UUID/`occurredAt` malformados com mensagens exatas da §8.7 e cenário de corrida com desaparecimento do registro entre `tryReserve` e `findByUserIdAndKey`.
+5. **`TransactionControllerTest.java` (+1 teste + ampliação):** adicionada cobertura de `409 IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_PAYLOAD` e validação do contrato JSON (`occurredAt` ISO-8601, `category.iconKey`, ausência de `userId`/`deletedAt`).
+6. **`RateLimitFilterTest.java` (+1 teste):** adicionada verificação de cota compartilhada de mutações em `POST`/`PATCH`/`DELETE /api/v1/transactions/**` e bypass de `OPTIONS`.
+7. **`TransactionApiIT.java` (+1 teste + ampliação):** adicionado teste real em PostgreSQL de isolamento da mesma `Idempotency-Key` entre Usuário A e Usuário B, bloqueio anti-IDOR contra categoria privada de outro usuário com liberação da chave de idempotência e validação de `occurredAt`/ausência de campos internos na resposta HTTP real.
+
+### 4. Checklist de Saída do `qa-engineer` (`T-06`)
+
+- [x] Escrita restrita exclusivamente a `backend/src/test/` e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% do DoD da `T-06`, `CA-04`/`CA-06`, mensagens da §8.7 e ressalvas `M-01`, `M-02` e `M-03` de `docs/REVIEW.md` cobertos por testes automatizados.
+- [x] Suíte completa executada via `mvn -B -f backend/pom.xml test` com **288 testes, 0 falhas, 0 erros e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-05`) preservado integralmente.
+
+Status: APROVADO

@@ -63,6 +63,7 @@ finora:
     rate-limit:
       enabled: ${FINORA_RATE_LIMIT_ENABLED:true}
       auth-requests-per-minute: ${FINORA_RATE_LIMIT_AUTH_RPM:10}
+      transaction-mutations-per-minute: ${FINORA_RATE_LIMIT_TX_MUTATION_RPM:60}
     cors:
       allowed-origins:
         - ${FINORA_CORS_ALLOWED_ORIGIN:http://localhost:5173}

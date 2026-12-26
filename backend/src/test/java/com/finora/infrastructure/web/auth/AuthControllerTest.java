@@ -44,6 +44,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(classes = FinoraApplication.class)
@@ -53,6 +54,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private JdbcClient jdbcClient;
+
+    @MockitoBean
+    private TransactionOperations transactionOperations;
 
     @MockitoBean
     private RegisterUserUseCase registerUserUseCase;

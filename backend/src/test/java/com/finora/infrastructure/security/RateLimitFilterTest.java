@@ -6,14 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finora.infrastructure.web.ProblemDetailFactory;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.json.ProblemDetailJacksonMixin;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 class RateLimitFilterTest {
 
@@ -24,8 +29,13 @@ class RateLimitFilterTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         objectMapper.addMixIn(ProblemDetail.class, ProblemDetailJacksonMixin.class);
-        RateLimitProperties properties = new RateLimitProperties(true, 2);
+        RateLimitProperties properties = new RateLimitProperties(true, 2, 3);
         filter = new RateLimitFilter(properties, new ProblemDetailFactory(), objectMapper);
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -108,7 +118,7 @@ class RateLimitFilterTest {
     @Test
     void evictsOnlyLeastRecentlyUsedBucketWithoutClearingActiveBuckets() throws Exception {
         RateLimitFilter boundedFilter = new RateLimitFilter(
-                new RateLimitProperties(true, 2),
+                new RateLimitProperties(true, 2, 3),
                 new ProblemDetailFactory(),
                 objectMapper,
                 3
@@ -176,7 +186,7 @@ class RateLimitFilterTest {
     @Test
     void bypassesRateLimitingWhenDisabled() throws Exception {
         RateLimitFilter disabledFilter = new RateLimitFilter(
-                new RateLimitProperties(false, 1),
+                new RateLimitProperties(false, 1, 1),
                 new ProblemDetailFactory(),
                 objectMapper
         );
@@ -227,16 +237,98 @@ class RateLimitFilterTest {
     }
 
     @Test
+    void rateLimitsTransactionMutationsPerAuthenticatedUserAndSkipsReads() throws Exception {
+        UUID userA = UUID.randomUUID();
+        UUID userB = UUID.randomUUID();
+
+        authenticate(userA, "usera@finora.app");
+        for (int i = 0; i < 3; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/transactions");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, new MockFilterChain());
+            assertThat(res.getStatus()).isEqualTo(200);
+        }
+
+        MockHttpServletRequest blockedReq = new MockHttpServletRequest("POST", "/api/v1/transactions");
+        MockHttpServletResponse blockedRes = new MockHttpServletResponse();
+        filter.doFilter(blockedReq, blockedRes, new MockFilterChain());
+        assertThat(blockedRes.getStatus()).isEqualTo(429);
+        assertThat(blockedRes.getHeader("Retry-After")).isNotBlank();
+
+        // GET on /api/v1/transactions is not a mutation and must not be blocked
+        MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/api/v1/transactions");
+        MockHttpServletResponse getRes = new MockHttpServletResponse();
+        filter.doFilter(getReq, getRes, new MockFilterChain());
+        assertThat(getRes.getStatus()).isEqualTo(200);
+
+        // User B has an isolated bucket
+        authenticate(userB, "userb@finora.app");
+        MockHttpServletRequest userBReq = new MockHttpServletRequest("POST", "/api/v1/transactions");
+        MockHttpServletResponse userBRes = new MockHttpServletResponse();
+        filter.doFilter(userBReq, userBRes, new MockFilterChain());
+        assertThat(userBRes.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void passesUnauthenticatedTransactionMutationThroughToSecurityAuthorization() throws Exception {
+        SecurityContextHolder.clearContext();
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/transactions");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(req, res, new MockFilterChain());
+        assertThat(res.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void rateLimitsPatchAndDeleteOnTransactionItemRoutesAndBypassesOptions() throws Exception {
+        UUID userId = UUID.randomUUID();
+        authenticate(userId, "mutations@finora.app");
+        String itemPath = "/api/v1/transactions/" + UUID.randomUUID();
+
+        // Share 3-request mutation quota across POST, PATCH, and DELETE
+        MockHttpServletResponse postRes = new MockHttpServletResponse();
+        filter.doFilter(new MockHttpServletRequest("POST", "/api/v1/transactions"), postRes, new MockFilterChain());
+        assertThat(postRes.getStatus()).isEqualTo(200);
+
+        MockHttpServletResponse patchRes = new MockHttpServletResponse();
+        filter.doFilter(new MockHttpServletRequest("PATCH", itemPath), patchRes, new MockFilterChain());
+        assertThat(patchRes.getStatus()).isEqualTo(200);
+
+        MockHttpServletResponse deleteRes = new MockHttpServletResponse();
+        filter.doFilter(new MockHttpServletRequest("DELETE", itemPath), deleteRes, new MockFilterChain());
+        assertThat(deleteRes.getStatus()).isEqualTo(200);
+
+        // 4th mutation on item route must return 429
+        MockHttpServletResponse blockedDeleteRes = new MockHttpServletResponse();
+        filter.doFilter(new MockHttpServletRequest("DELETE", itemPath), blockedDeleteRes, new MockFilterChain());
+        assertThat(blockedDeleteRes.getStatus()).isEqualTo(429);
+        assertThat(blockedDeleteRes.getHeader("Retry-After")).isNotBlank();
+
+        // OPTIONS preflight is never rate-limited
+        MockHttpServletResponse optionsRes = new MockHttpServletResponse();
+        filter.doFilter(new MockHttpServletRequest("OPTIONS", itemPath), optionsRes, new MockFilterChain());
+        assertThat(optionsRes.getStatus()).isEqualTo(200);
+    }
+
+    @Test
     void validatesRateLimitPropertiesAndMaxTrackedKeysBoundaries() {
-        assertThatThrownBy(() -> new RateLimitProperties(true, 0))
+        assertThatThrownBy(() -> new RateLimitProperties(true, 0, 60))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new RateLimitProperties(true, -5))
+        assertThatThrownBy(() -> new RateLimitProperties(true, -5, 60))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new RateLimitProperties(true, 10, 0))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new RateLimitFilter(
-                new RateLimitProperties(true, 2),
+                new RateLimitProperties(true, 2, 3),
                 new ProblemDetailFactory(),
                 objectMapper,
                 0
         )).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private void authenticate(UUID userId, String email) {
+        AuthenticatedUser principal = new AuthenticatedUser(userId, email);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, List.of())
+        );
     }
 }
