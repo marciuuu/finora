@@ -4,7 +4,9 @@ import com.finora.domain.finance.CurrencyCode;
 import com.finora.domain.finance.Money;
 import com.finora.domain.finance.Transaction;
 import com.finora.domain.finance.TransactionDate;
+import com.finora.domain.finance.TransactionPage;
 import com.finora.domain.finance.TransactionRepository;
+import com.finora.domain.finance.TransactionSearchCriteria;
 import com.finora.domain.finance.TransactionType;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -12,6 +14,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -19,6 +24,12 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class JdbcTransactionRepository implements TransactionRepository {
+
+    private static final String SELECT_COLUMNS = """
+            SELECT id, user_id, category_id, type, amount, currency,
+                   occurred_at, description, created_at, updated_at, deleted_at
+            FROM transactions
+            """;
 
     private final JdbcClient jdbcClient;
 
@@ -54,10 +65,7 @@ public class JdbcTransactionRepository implements TransactionRepository {
 
     @Override
     public Optional<Transaction> findActiveByIdAndUserId(UUID id, UUID userId) {
-        return jdbcClient.sql("""
-                        SELECT id, user_id, category_id, type, amount, currency,
-                               occurred_at, description, created_at, updated_at, deleted_at
-                        FROM transactions
+        return jdbcClient.sql(SELECT_COLUMNS + """
                         WHERE id = :id
                           AND user_id = :userId
                           AND deleted_at IS NULL
@@ -66,6 +74,122 @@ public class JdbcTransactionRepository implements TransactionRepository {
                 .param("userId", userId)
                 .query(this::mapTransaction)
                 .optional();
+    }
+
+    @Override
+    public Optional<Transaction> findActiveByIdAndUserIdForUpdate(UUID id, UUID userId) {
+        return jdbcClient.sql(SELECT_COLUMNS + """
+                        WHERE id = :id
+                          AND user_id = :userId
+                          AND deleted_at IS NULL
+                        FOR UPDATE
+                        """)
+                .param("id", id)
+                .param("userId", userId)
+                .query(this::mapTransaction)
+                .optional();
+    }
+
+    @Override
+    public TransactionPage findActivePage(TransactionSearchCriteria criteria) {
+        WhereClause whereClause = buildFilterClause(criteria);
+
+        long totalElements = jdbcClient.sql("SELECT COUNT(*) FROM transactions " + whereClause.sql())
+                .params(whereClause.params())
+                .query(Long.class)
+                .single();
+
+        if (totalElements == 0) {
+            return TransactionPage.of(List.of(), criteria.page(), criteria.size(), 0);
+        }
+
+        Map<String, Object> pageParams = new LinkedHashMap<>(whereClause.params());
+        pageParams.put("limit", criteria.size());
+        pageParams.put("offset", criteria.offset());
+
+        List<Transaction> items = jdbcClient.sql(
+                        SELECT_COLUMNS
+                                + whereClause.sql()
+                                + " ORDER BY occurred_at DESC, created_at DESC, id DESC LIMIT :limit OFFSET :offset"
+                )
+                .params(pageParams)
+                .query(this::mapTransaction)
+                .list();
+
+        return TransactionPage.of(items, criteria.page(), criteria.size(), totalElements);
+    }
+
+    @Override
+    public boolean updateActive(Transaction transaction, Instant expectedUpdatedAt) {
+        int updatedRows = jdbcClient.sql("""
+                        UPDATE transactions
+                        SET category_id = :categoryId,
+                            type = :type,
+                            amount = :amount,
+                            currency = :currency,
+                            occurred_at = :occurredAt,
+                            description = :description,
+                            updated_at = :updatedAt
+                        WHERE id = :id
+                          AND user_id = :userId
+                          AND deleted_at IS NULL
+                          AND updated_at = :expectedUpdatedAt
+                        """)
+                .param("categoryId", transaction.categoryId())
+                .param("type", transaction.type().name())
+                .param("amount", transaction.money().amount())
+                .param("currency", transaction.money().currency().name())
+                .param("occurredAt", transaction.occurredAt().value())
+                .param("description", transaction.description())
+                .param("updatedAt", toOffsetDateTime(transaction.updatedAt()))
+                .param("id", transaction.id())
+                .param("userId", transaction.userId())
+                .param("expectedUpdatedAt", toOffsetDateTime(expectedUpdatedAt))
+                .update();
+        return updatedRows == 1;
+    }
+
+    @Override
+    public boolean softDelete(UUID id, UUID userId, Instant deletedAt) {
+        OffsetDateTime deletedAtUtc = toOffsetDateTime(deletedAt);
+        int updatedRows = jdbcClient.sql("""
+                        UPDATE transactions
+                        SET deleted_at = :deletedAt,
+                            updated_at = :updatedAt
+                        WHERE id = :id
+                          AND user_id = :userId
+                          AND deleted_at IS NULL
+                        """)
+                .param("deletedAt", deletedAtUtc)
+                .param("updatedAt", deletedAtUtc)
+                .param("id", id)
+                .param("userId", userId)
+                .update();
+        return updatedRows == 1;
+    }
+
+    private WhereClause buildFilterClause(TransactionSearchCriteria criteria) {
+        StringBuilder sql = new StringBuilder("WHERE user_id = :userId AND deleted_at IS NULL");
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("userId", criteria.userId());
+
+        if (criteria.from() != null) {
+            sql.append(" AND occurred_at >= :fromDate");
+            params.put("fromDate", criteria.from());
+        }
+        if (criteria.to() != null) {
+            sql.append(" AND occurred_at <= :toDate");
+            params.put("toDate", criteria.to());
+        }
+        if (criteria.categoryId() != null) {
+            sql.append(" AND category_id = :categoryId");
+            params.put("categoryId", criteria.categoryId());
+        }
+        if (criteria.type() != null) {
+            sql.append(" AND type = :type");
+            params.put("type", criteria.type().name());
+        }
+        return new WhereClause(sql.toString(), params);
     }
 
     private Transaction mapTransaction(ResultSet rs, int rowNum) throws SQLException {
@@ -89,5 +213,8 @@ public class JdbcTransactionRepository implements TransactionRepository {
 
     private static OffsetDateTime toOffsetDateTime(Instant instant) {
         return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private record WhereClause(String sql, Map<String, Object> params) {
     }
 }

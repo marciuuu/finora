@@ -548,3 +548,151 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-05`) preservado integralmente.
 
 Status: APROVADO
+
+
+
+---
+
+## T-07 — Histórico Paginado, Edição e Soft Delete com Proteção Anti-IDOR
+
+- **Data:** 2026-12-26
+- **Requisitos:** `RF-08`, `RF-09`, `RF-10`, `RNF-02`, `RNF-03`, `RNF-08`, `CA-03`, `CA-05`, `CA-06` (Modo: `TDD Estrito (Red -> Green -> Refactor)`)
+- **Ressalva de `docs/REVIEW.md` validada em testes:** `M-01` (concorrência em `PATCH` com `SELECT ... FOR UPDATE` transacional e guarda `updated_at = :expectedUpdatedAt` preservando alterações simultâneas em campos distintos e rejeitando escritas obsoletas em PostgreSQL real).
+
+### 1. Execução da Suíte de Testes
+
+- **Comandos executados:**
+  1. `mvn -B -f backend/pom.xml test -Dtest=*Test` (baseline unitário pré-complementação QA) → `Tests run: 271, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`, `19.161 s`)
+  2. `mvn -B -f backend/pom.xml test -Dtest=TransactionControllerTest` (validação focada pós-ajuste) → `Tests run: 10, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`, `13.372 s`)
+  3. `mvn -B -f backend/pom.xml test` (suíte completa pós-complementação QA, incluindo Testcontainers PostgreSQL 16) → `Tests run: 329, Failures: 0, Errors: 0, Skipped: 0` (`BUILD SUCCESS`, `02:03 min`)
+- **Ambiente:** Java 21.0.2, Spring Boot 3.4.3, Maven Surefire 3.5.2, Testcontainers (`postgres:16-alpine`, PostgreSQL 16.16)
+- **Saída real (suíte completa pós-complementação QA):**
+  ```text
+  [INFO] Running com.finora.application.auth.AuthenticateUserUseCaseTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.877 s -- in com.finora.application.auth.AuthenticateUserUseCaseTest
+  [INFO] Running com.finora.application.auth.GetCurrentUserUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in com.finora.application.auth.GetCurrentUserUseCaseTest
+  [INFO] Running com.finora.application.auth.LogoutUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.finora.application.auth.LogoutUseCaseTest
+  [INFO] Running com.finora.application.auth.OpaqueTokenServiceTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.finora.application.auth.OpaqueTokenServiceTest
+  [INFO] Running com.finora.application.auth.RefreshSessionUseCaseTest
+  [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.097 s -- in com.finora.application.auth.RefreshSessionUseCaseTest
+  [INFO] Running com.finora.application.auth.RegisterUserUseCaseTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.076 s -- in com.finora.application.auth.RegisterUserUseCaseTest
+  [INFO] Running com.finora.application.finance.CreateTransactionUseCaseTest
+  [INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.466 s -- in com.finora.application.finance.CreateTransactionUseCaseTest
+  [INFO] Running com.finora.application.finance.DeleteTransactionUseCaseTest
+  [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.finora.application.finance.DeleteTransactionUseCaseTest
+  [INFO] Running com.finora.application.finance.GetTransactionUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in com.finora.application.finance.GetTransactionUseCaseTest
+  [INFO] Running com.finora.application.finance.ListCategoriesUseCaseTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in com.finora.application.finance.ListCategoriesUseCaseTest
+  [INFO] Running com.finora.application.finance.ListTransactionsUseCaseTest
+  [INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s -- in com.finora.application.finance.ListTransactionsUseCaseTest
+  [INFO] Running com.finora.application.finance.UpdateTransactionUseCaseTest
+  [INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in com.finora.application.finance.UpdateTransactionUseCaseTest
+  [INFO] Running com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s -- in com.finora.domain.auth.DomainAuthPurityTest
+  [INFO] Running com.finora.domain.auth.EmailTest
+  [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.016 s -- in com.finora.domain.auth.EmailTest
+  [INFO] Running com.finora.domain.auth.RefreshTokenTest
+  [INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.008 s -- in com.finora.domain.auth.RefreshTokenTest
+  [INFO] Running com.finora.domain.auth.UserTest
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in com.finora.domain.auth.UserTest
+  [INFO] Running com.finora.domain.finance.CategoryTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in com.finora.domain.finance.CategoryTest
+  [INFO] Running com.finora.domain.finance.DashboardSummaryTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in com.finora.domain.finance.DashboardSummaryTest
+  [INFO] Running com.finora.domain.finance.DomainFinancePurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.017 s -- in com.finora.domain.finance.DomainFinancePurityTest
+  [INFO] Running com.finora.domain.finance.MoneyTest
+  [INFO] Tests run: 29, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.033 s -- in com.finora.domain.finance.MoneyTest
+  [INFO] Running com.finora.domain.finance.TransactionDateTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in com.finora.domain.finance.TransactionDateTest
+  [INFO] Running com.finora.domain.finance.TransactionPageTest
+  [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.finora.domain.finance.TransactionPageTest
+  [INFO] Running com.finora.domain.finance.TransactionSearchCriteriaTest
+  [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.finora.domain.finance.TransactionSearchCriteriaTest
+  [INFO] Running com.finora.domain.finance.TransactionTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in com.finora.domain.finance.TransactionTest
+  [INFO] Running com.finora.domain.idempotency.DomainIdempotencyPurityTest
+  [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.finora.domain.idempotency.DomainIdempotencyPurityTest
+  [INFO] Running com.finora.domain.idempotency.IdempotencyKeyTest
+  [INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s -- in com.finora.domain.idempotency.IdempotencyKeyTest
+  [INFO] Running com.finora.domain.idempotency.IdempotencyRecordTest
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in com.finora.domain.idempotency.IdempotencyRecordTest
+  [INFO] Running com.finora.FinoraApplicationBootstrapTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.817 s -- in com.finora.FinoraApplicationBootstrapTest
+  [INFO] Running com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 42.31 s -- in com.finora.infrastructure.persistence.FlywayMigrationIT
+  [INFO] Running com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.551 s -- in com.finora.infrastructure.persistence.JdbcAuthRepositoriesIT
+  [INFO] Running com.finora.infrastructure.persistence.JdbcCategoryRepositoryTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.276 s -- in com.finora.infrastructure.persistence.JdbcCategoryRepositoryTest
+  [INFO] Running com.finora.infrastructure.persistence.JdbcIdempotencyRepositoryTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in com.finora.infrastructure.persistence.JdbcIdempotencyRepositoryTest
+  [INFO] Running com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.452 s -- in com.finora.infrastructure.security.BcryptPasswordHasherTest
+  [INFO] Running com.finora.infrastructure.security.CookieServiceTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in com.finora.infrastructure.security.CookieServiceTest
+  [INFO] Running com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.finora.infrastructure.security.JwtAuthenticationFilterTest
+  [INFO] Running com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.048 s -- in com.finora.infrastructure.security.JwtTokenServiceTest
+  [INFO] Running com.finora.infrastructure.security.RateLimitFilterTest
+  [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.056 s -- in com.finora.infrastructure.security.RateLimitFilterTest
+  [INFO] Running com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.781 s -- in com.finora.infrastructure.security.SecurityConfigTest
+  [INFO] Running com.finora.infrastructure.web.auth.AuthControllerTest
+  [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.882 s -- in com.finora.infrastructure.web.auth.AuthControllerTest
+  [INFO] Running com.finora.infrastructure.web.auth.AuthFlowIT
+  [INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 15.19 s -- in com.finora.infrastructure.web.auth.AuthFlowIT
+  [INFO] Running com.finora.infrastructure.web.finance.CategoryApiIT
+  [INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.659 s -- in com.finora.infrastructure.web.finance.CategoryApiIT
+  [INFO] Running com.finora.infrastructure.web.finance.CategoryControllerTest
+  [INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.229 s -- in com.finora.infrastructure.web.finance.CategoryControllerTest
+  [INFO] Running com.finora.infrastructure.web.finance.TransactionApiIT
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.88 s -- in com.finora.infrastructure.web.finance.TransactionApiIT
+  [INFO] Running com.finora.infrastructure.web.finance.TransactionControllerTest
+  [INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.462 s -- in com.finora.infrastructure.web.finance.TransactionControllerTest
+  [INFO] Running com.finora.infrastructure.web.finance.TransactionHistoryCrudIT
+  [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.90 s -- in com.finora.infrastructure.web.finance.TransactionHistoryCrudIT
+  [INFO] Tests run: 329, Failures: 0, Errors: 0, Skipped: 0
+  [INFO] BUILD SUCCESS
+  [INFO] Total time:  02:03 min
+  ```
+
+### 2. Matriz de Validação do DoD (`T-07`)
+
+| Critério do DoD / Requisito | Cobertura de Testes | Evidência / Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| 100% das queries filtram `user_id = :authenticatedUserId` e `deleted_at IS NULL`, sem JPA (`RNF-02`, `RNF-08`, `CA-06`) | `JdbcCategoryRepositoryTest` (4), `DomainFinancePurityTest` (1), `TransactionHistoryCrudIT` (7) | `JdbcTransactionRepository` aplica `user_id = :userId AND deleted_at IS NULL` em `findActiveByIdAndUserId`, `findActiveByIdAndUserIdForUpdate`, `findActivePage`, `updateActive` e `softDelete`; `JdbcCategoryRepository.findByIdsForUser` filtra `is_system = TRUE OR user_id = :userId`; domínio `domain/finance/` permanece 100% puro. | **PASS** |
+| Proteção anti-IDOR / BOLA (`CA-03`): Usuário B recebe `404` uniforme em `GET`/`PATCH`/`DELETE` de recurso do Usuário A, listagem isolada e bloqueio de categoria privada alheia em `PATCH` (`RNF-02`, `CA-03`) | `GetTransactionUseCaseTest` (3), `UpdateTransactionUseCaseTest` (9), `DeleteTransactionUseCaseTest` (2), `TransactionHistoryCrudIT` (7) | Usuário B recebe `404 RESOURCE_NOT_FOUND` em `GET /{id}`, `PATCH /{id}` e `DELETE /{id}` sem alterar a linha de Usuário A no PostgreSQL; listagem de Usuário B retorna apenas seus lançamentos; tentativa de `PATCH` apontando `categoryId` para categoria privada de Usuário B é bloqueada com `400 VALIDATION_ERROR` (`Selecione uma categoria.`). Rotas exigem Bearer JWT (`401` sem token). | **PASS** |
+| Soft delete (`CA-05`): `DELETE /{id}` grava `deleted_at IS NOT NULL`, oculta de leituras/edições e segundo `DELETE` retorna `404` (`RF-10`, `RNF-08`, `CA-05`) | `DeleteTransactionUseCaseTest` (2), `TransactionControllerTest` (10), `TransactionHistoryCrudIT` (7) | 1º `DELETE` retorna `204 No Content` e grava `deleted_at IS NOT NULL` no PostgreSQL; `GET /transactions`, `GET /{id}`, `PATCH /{id}` e 2º `DELETE /{id}` retornam lista vazia / `404 RESOURCE_NOT_FOUND`. | **PASS** |
+| Histórico paginado com filtros opcionais (`from`, `to`, `categoryId`, `type`), ordenação `occurred_at DESC, created_at DESC`, validação `size <= 50`, `page >= 0` e `from <= to` (`RF-08`, `CA-06`) | `TransactionSearchCriteriaTest` (2), `TransactionPageTest` (2), `ListTransactionsUseCaseTest` (8), `TransactionControllerTest` (10), `TransactionHistoryCrudIT` (7) | Valida paginação padrão (`page=0, size=20`), fronteiras (`size=1`, `size=50`, `from == to`, página além do total), rejeição (`page=-1`, `size=0`, `size=51`, `from > to`, datas/UUID/`type` inválidos como `expense`/`BOTH`), ordenação determinística em PostgreSQL real, cálculo de `totalPages` e `offset()` em `long` sem overflow, e ausência de `userId`/`deletedAt` no JSON. | **PASS** |
+| Edição parcial (`PATCH /{id}`) revalidando invariantes de domínio, compatibilidade de categoria, limpeza explícita de `description` e concorrência sem perda de atualização (`RF-09`, `M-01`) | `UpdateTransactionUseCaseTest` (9), `TransactionControllerTest` (10), `TransactionHistoryCrudIT` (7) | Distingue campos omitidos de `null` explícito (limpa `description` em `null`/`"   "`, rejeita `null` em campos obrigatórios com mensagens exatas da §8.7), aceita `{}` vazio e fronteira de 200 caracteres, bloqueia `201` chars/valor `<= 0`/data futura (`400`) e categoria incompatível (`422 INCOMPATIBLE_CATEGORY_TYPE`); valida `PATCH` concorrente preservando ambos os campos e rejeição de escrita obsoleta via `updated_at` (`M-01`). | **PASS** |
+| Erros HTTP em RFC 7807 (`application/problem+json`) para UUID malformado em path, validação, conflito de categoria e recurso ausente (`RNF-03`, `RNF-09`) | `TransactionControllerTest` (10), `TransactionHistoryCrudIT` (7) | Valida `400 BAD_REQUEST` em `GET`/`PATCH`/`DELETE /api/v1/transactions/not-a-uuid`, `400 VALIDATION_ERROR`, `404 RESOURCE_NOT_FOUND` e `422 INCOMPATIBLE_CATEGORY_TYPE` em `application/problem+json`, e `IllegalStateException` quando uma transação referencia categoria ausente. | **PASS** |
+| Regressão das tarefas anteriores (`T-01`..`T-06`) | 38 classes anteriores (288 testes) | 288/288 testes anteriores permaneceram verdes sem regressões. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em `backend/src/test/`)
+
+1. **Novas classes de teste unitário de domínio:**
+   - `backend/src/test/java/com/finora/domain/finance/TransactionSearchCriteriaTest.java` (+2 testes: fronteiras `size=1`/`50`, `from == to`, `offset()` em `long` sem overflow e rejeição de `userId == null`, `page < 0`, `size` fora de `[1..50]` e `from > to`).
+   - `backend/src/test/java/com/finora/domain/finance/TransactionPageTest.java` (+2 testes: fronteiras de `totalPages` em `0`/`1`/`20`/`21`, cópia defensiva imutável de `items` e rejeição de metadados negativos/inválidos).
+2. **Ampliação de testes existentes (`+13 testes`):**
+   - `JdbcCategoryRepositoryTest.java` (+2 testes): cobertura de `findByIdsForUser` validando cláusula anti-IDOR `WHERE id IN (:ids) AND (is_system = TRUE OR user_id = :userId)` e guarda sem query para coleção nula/vazia ou `userId == null`.
+   - `ListTransactionsUseCaseTest.java` (+3 testes): fronteiras `size=1`/`50`, `from == to`, trim/blank em filtros opcionais, rejeição de `type=expense`/`BOTH` e `IllegalStateException` para categoria ausente no batch lookup.
+   - `GetTransactionUseCaseTest.java` (+1 teste): `IllegalStateException` quando a categoria referenciada pela transação está ausente.
+   - `UpdateTransactionUseCaseTest.java` (+3 testes): limpeza de `description` em branco (`"   "`), fronteira exata de 200 caracteres com trim, preservação integral em patch vazio (`{}`), rejeição de `null` explícito em campos obrigatórios com mensagens exatas da §8.7 e bloqueio de categoria inacessível/de outro usuário.
+   - `TransactionControllerTest.java` (+2 testes): mapeamento RFC 7807 para UUID malformado em path (`GET`/`PATCH`/`DELETE`), erros `400`/`404`/`422` em `GET` e `PATCH`, e verificação de contrato da listagem sem `userId`/`deletedAt`.
+   - `TransactionHistoryCrudIT.java` (+1 teste + ampliação): fronteiras em PostgreSQL real para `from == to`, `size=1`, `size=50` e página além do total, bloqueio anti-IDOR em `PATCH` com categoria privada de Usuário B e suporte a `PATCH` com corpo vazio `{}`.
+
+### 4. Checklist de Saída do `qa-engineer` (`T-07`)
+
+- [x] Escrita restrita exclusivamente a `backend/src/test/` e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% do DoD da `T-07`, `CA-03`, `CA-05`, `CA-06` e ressalva `M-01` de `docs/REVIEW.md` cobertos por testes automatizados.
+- [x] Suíte completa executada via `mvn -B -f backend/pom.xml test` com **329 testes, 0 falhas, 0 erros e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-06`) preservado integralmente.
+
+Status: APROVADO

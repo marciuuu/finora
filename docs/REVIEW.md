@@ -420,3 +420,22 @@ Nenhum.
 ## Veredito: APROVADO
 
 M-01, M-02 e M-03 resolvidos. Nenhum achado Crítico ou Médio remanescente identificado no escopo desta revisão.
+
+---
+
+# REVIEW — Tarefa `T-07` (Histórico, Edição e Soft Delete Anti-IDOR)
+
+- **Escopo:** diff local de T-07 em `backend/src/main/` e `backend/src/test/`, incluindo o teste PostgreSQL de concorrência. Revisão estática; Maven não executado.
+- **Evidência:** suíte Maven completa informada pelo usuário como aprovada; não reexecutada nesta revisão.
+
+## Achados
+
+### Crítico
+
+Nenhum.
+
+### Médio
+
+- **M-01 — [RESOLVIDO]** PATCHes concorrentes não perdem mais atualizações: `UpdateTransactionUseCase` executa em transação e lê a linha com `SELECT ... FOR UPDATE`; `updateActive` também exige `updated_at = :expectedUpdatedAt`. O teste de integração concorrente verifica atualização simultânea de campos distintos e rejeita escrita obsoleta.
+
+## Veredito: APROVADO

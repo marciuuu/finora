@@ -11,7 +11,9 @@ import static org.mockito.Mockito.when;
 import com.finora.domain.finance.Category;
 import com.finora.domain.finance.CategoryType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -65,6 +67,47 @@ class JdbcCategoryRepositoryTest {
 
         assertThat(repository.findByIdForUser(null, UUID.randomUUID())).isEmpty();
         assertThat(repository.findByIdForUser(UUID.randomUUID(), null)).isEmpty();
+        verifyNoInteractions(jdbcClient);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void findByIdsForUserFiltersBySystemOrOwnerWithParameterizedIds() {
+        JdbcClient jdbcClient = mock(JdbcClient.class);
+        JdbcClient.StatementSpec statementSpec = mock(JdbcClient.StatementSpec.class);
+        JdbcClient.MappedQuerySpec<Category> mappedQuerySpec = mock(JdbcClient.MappedQuerySpec.class);
+
+        UUID categoryId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        Category systemCategory = new Category(
+                categoryId, null, "Alimentação", "alimentacao", CategoryType.EXPENSE, "utensils", true, NOW, NOW
+        );
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        when(jdbcClient.sql(sqlCaptor.capture())).thenReturn(statementSpec);
+        when(statementSpec.param(anyString(), any())).thenReturn(statementSpec);
+        when(statementSpec.query(any(RowMapper.class))).thenReturn(mappedQuerySpec);
+        when(mappedQuerySpec.list()).thenReturn(List.of(systemCategory));
+
+        JdbcCategoryRepository repository = new JdbcCategoryRepository(jdbcClient);
+
+        List<Category> results = repository.findByIdsForUser(Set.of(categoryId), ownerId);
+
+        assertThat(results).containsExactly(systemCategory);
+        assertThat(sqlCaptor.getValue())
+                .contains("WHERE id IN (:ids) AND (is_system = TRUE OR user_id = :userId)");
+        verify(statementSpec).param("ids", List.of(categoryId));
+        verify(statementSpec).param("userId", ownerId);
+    }
+
+    @Test
+    void findByIdsForUserReturnsEmptyWithoutQueryWhenIdsEmptyOrNullOrUserIdNull() {
+        JdbcClient jdbcClient = mock(JdbcClient.class);
+        JdbcCategoryRepository repository = new JdbcCategoryRepository(jdbcClient);
+
+        assertThat(repository.findByIdsForUser(null, UUID.randomUUID())).isEmpty();
+        assertThat(repository.findByIdsForUser(Set.of(), UUID.randomUUID())).isEmpty();
+        assertThat(repository.findByIdsForUser(Set.of(UUID.randomUUID()), null)).isEmpty();
         verifyNoInteractions(jdbcClient);
     }
 }

@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -63,6 +64,21 @@ public class JdbcCategoryRepository implements CategoryRepository {
                 .param("userId", userId)
                 .query(this::mapCategory)
                 .optional();
+    }
+
+    @Override
+    public List<Category> findByIdsForUser(Set<UUID> categoryIds, UUID userId) {
+        if (categoryIds == null || categoryIds.isEmpty() || userId == null) {
+            return List.of();
+        }
+        return jdbcClient.sql(
+                        SELECT_CATEGORY_COLUMNS
+                                + "WHERE id IN (:ids) AND (is_system = TRUE OR user_id = :userId)"
+                )
+                .param("ids", List.copyOf(categoryIds))
+                .param("userId", userId)
+                .query(this::mapCategory)
+                .list();
     }
 
     private Category mapCategory(ResultSet rs, int rowNum) throws SQLException {

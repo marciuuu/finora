@@ -6,6 +6,7 @@ import com.finora.application.auth.InvalidCredentialsException;
 import com.finora.application.auth.InvalidRefreshTokenException;
 import com.finora.application.finance.IdempotencyConflictException;
 import com.finora.application.finance.InvalidIdempotencyKeyException;
+import com.finora.application.finance.TransactionNotFoundException;
 import com.finora.application.finance.TransactionValidationException;
 import com.finora.domain.DomainValidationException;
 import com.finora.domain.finance.IncompatibleCategoryTypeException;
@@ -280,6 +281,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "csrf-header-required",
                 "CSRF_HEADER_REQUIRED",
                 "Cabeçalho de segurança ausente",
+                ex.getMessage()
+        );
+        return toProblemResponse(problemDetailFactory.create(spec, request));
+    }
+
+    @ExceptionHandler(TransactionNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleTransactionNotFound(
+            TransactionNotFoundException ex,
+            HttpServletRequest request
+    ) {
+        ProblemSpec spec = new ProblemSpec(
+                HttpStatus.NOT_FOUND,
+                "resource-not-found",
+                "RESOURCE_NOT_FOUND",
+                "Recurso não encontrado",
                 ex.getMessage()
         );
         return toProblemResponse(problemDetailFactory.create(spec, request));
