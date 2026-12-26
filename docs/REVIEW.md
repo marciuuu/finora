@@ -1,4 +1,4 @@
-﻿# REVIEW — Tarefa `T-01` (Bootstrap Spring + Health + Logs)
+# REVIEW — Tarefa `T-01` (Bootstrap Spring + Health + Logs)
 
 - **Revisor:** `code-reviewer` (somente leitura no código; escrita apenas neste arquivo)
 - **Referências:** `docs/SPEC.md` (RNF-09, RNF-10), `docs/TASKS.md` (T-01), `standards/01, 04, 05`, `standards/stacks/stack-backend.md`
@@ -258,6 +258,8 @@ Suíte reportada em `docs/QA-REPORT.md`: 99 testes, 0 falhas, `BUILD SUCCESS`. T
 
 Veredito: APROVADO
 
+---
+
 
 ---
 
@@ -452,3 +454,32 @@ Nenhum.
 - **M-01 — [RESOLVIDO]** As agregações de totais e categorias agora executam dentro do mesmo `TransactionTemplate`, configurado como `readOnly` e `ISOLATION_REPEATABLE_READ`. O mês é validado antes de abrir a transação. O teste de integração força uma escrita concorrente entre as consultas e verifica que ambas continuam refletindo o mesmo snapshot; a requisição seguinte observa a escrita confirmada.
 
 Veredito: APROVADO
+
+---
+
+# REVIEW — Tarefa `T-09` (revisão do diff de correção)
+
+- **Escopo:** somente as alterações locais da correção em `frontend/` relacionadas aos achados da auditoria anterior. Como `frontend/` permanece untracked, o Git não apresenta seu conteúdo em `git diff`; a comparação foi feita contra os pontos registrados na revisão anterior e o estado atual dos arquivos/testes.
+- **Execução:** análise estática. Nenhum teste, build ou comando npm foi executado.
+
+## Achados
+
+### Crítico
+
+Nenhum.
+
+### Médio
+
+- **M-01 — [RESOLVIDO] Refresh concorrente repetido após falha.** `frontend/src/shared/api/httpClient.ts:180` — **Regra violada:** Playbook 05 §1 (corretude/casos de borda) e §3 (lacuna de caso de borda). A guarda agora detecta que o token enviado foi limpo após falha; se não houver outro refresh em andamento, retorna `null` sem iniciar nova chamada. Se o refresh ainda estiver em andamento, aguarda a promessa existente. O teste adicionado cobre um `401` atrasado após a falha, verifica que o número de chamadas de refresh continua em um e que a notificação de sessão expirada ocorre uma vez. **Impacto:** a condição identificada não gera mais refresh redundante nesse cenário.
+
+## Correções reavaliadas
+
+- Refresh após resposta `401` atrasada reutiliza o token renovado; foi adicionado teste específico.
+- O retry após refresh continua limitado a uma tentativa; foi adicionado teste para resposta `401` persistente.
+- `Retry-After` aceita segundos e data HTTP; há teste para datas futuras, passadas e inválidas.
+- Falha ao ler o corpo de resposta é convertida em `NetworkError`, e JSON inválido em `ApiError`; há teste correspondente.
+- O diálogo agora recupera o foco quando este escapa e restaura o foco ao disparador; foi adicionado teste de teclado. A inspeção estática confirma o fluxo, sem execução dos testes.
+
+## Veredito: APROVADO
+
+M-01 resolvido. O usuário informou que typecheck, lint, vitest e build passaram; esses comandos não foram executados nesta revisão. `frontend/` continua untracked, então seu conteúdo não aparece em `git diff`; a reavaliação foi estática sobre a guarda e o teste atuais, restrita ao achado M-01. Nenhum achado Crítico ou Médio aberto identificado nesse escopo.

@@ -850,3 +850,94 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-07`) preservado integralmente.
 
 Status: APROVADO
+
+---
+
+## T-09 — Bootstrap do Frontend, Tokens do `DESIGN.md` e `httpClient`
+
+- **Data:** 2026-12-26
+- **Requisitos:** `RF-03`, `RNF-01`, `RNF-04`, `RNF-10`, `CA-09`, `CA-10` (Modo: `Teste Pós-Implementação`)
+- **Ressalvas de `docs/REVIEW.md` validadas em testes:** `M-01` (refresh concorrente repetido após falha bloqueado quando `tokenStore` já foi limpo e sem refresh em andamento), reutilização de token recém-renovado em `401` atrasado, retry único após refresh em `401` persistente, `Retry-After` em segundos e HTTP-date (futuro/passado/inválido), conversão de falha de leitura do corpo em `NetworkError` e JSON inválido em `ApiError`, e armadilha/recuperação/restauração de foco no `Dialog`.
+
+### 1. Execução da Suíte de Testes e Qualidade
+
+- **Comandos executados:**
+  1. `npm --prefix frontend run typecheck` (`tsc --noEmit`) → **0 erros**
+  2. `npm --prefix frontend run lint` (`eslint .`) → **0 erros, 0 warnings**
+  3. `npm --prefix frontend test` (`vitest run`) → **Baseline:** 21/21; **Final pós-complementação QA:** 33/33 (**0 falhas, 0 ignorados**)
+  4. `npm --prefix frontend run build` (`tsc --noEmit && vite build`) → **BUILD SUCCESS** (`2.68s`)
+- **Ambiente:** Node / Vite 6.4.6, TypeScript 5.8.3 (`strict`, `noImplicitAny`, `noUncheckedIndexedAccess`), ESLint 9 (`strictTypeChecked` + `jsx-a11y`), Vitest 3.2.7, Testing Library, `vitest-axe`
+- **Saída real (pós-complementação QA):**
+  ```text
+  > finora-frontend@0.1.0 typecheck
+  > tsc --noEmit
+
+  > finora-frontend@0.1.0 lint
+  > eslint .
+
+  > finora-frontend@0.1.0 test
+  > vitest run
+
+   RUN  v3.2.7 D:/Workspace/Projects/finora/frontend
+
+   ✓ src/shared/api/httpClient.test.ts (20 tests) 26ms
+   ✓ src/app/App.test.tsx (4 tests) 527ms
+   ✓ src/shared/components/BaseComponents.test.tsx (9 tests) 1146ms
+     ✓ Accessible base UI components > traps focus inside Dialog including when focus escapes outside, and restores focus on close  323ms
+
+   Test Files  3 passed (3)
+        Tests  33 passed (33)
+     Start at  16:32:38
+     Duration  4.65s (transform 180ms, setup 720ms, collect 2.89s, tests 1.70s, environment 3.54s, prepare 874ms)
+
+  > finora-frontend@0.1.0 build
+  > tsc --noEmit && vite build
+
+  vite v6.4.6 building for production...
+  transforming...
+  ✓ 1649 modules transformed.
+  rendering chunks...
+  computing gzip size...
+  dist/index.html                   0.70 kB │ gzip:  0.40 kB
+  dist/assets/index-BHjH9Yjb.css   15.31 kB │ gzip:  4.06 kB
+  dist/assets/index-B6YOu50B.js   276.61 kB │ gzip: 87.33 kB
+  ✓ built in 2.68s
+  ```
+
+### 2. Matriz de Validação do DoD (`T-09`)
+
+| Critério do DoD / Requisito | Cobertura de Testes / Evidência | Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| `tsc --noEmit`, lint (`eslint .`), `vitest` e `vite build` passam sem erros e sem `any` (`CA-10`, `RNF-10`) | Execução real de `typecheck`, `lint`, `test` e `build`; `tsconfig.json` (`strict: true`, `noImplicitAny: true`, `noUncheckedIndexedAccess: true`); `eslint.config.js` (`@typescript-eslint/no-explicit-any: "error"`) | 0 erros de tipo, 0 erros/warnings de lint, 33/33 testes passando, bundle de produção gerado sem erros. | **PASS** |
+| Zero `VITE_*` sensíveis, zero `dangerouslySetInnerHTML`/`innerHTML`/`eval` e zero tokens em `localStorage`/`sessionStorage` (`RNF-01`, `CA-10`) | Inspeção estática em `frontend/src/` + `httpClient.test.ts` (`never stores access tokens in localStorage or sessionStorage and does not log them`) | Única variável pública é `VITE_API_BASE_URL` (URL base pública); zero `dangerouslySetInnerHTML`/`innerHTML`/`eval`/`@ts-ignore`; `tokenStore` mantém access token estritamente em memória sem gravação em `Storage` nem vazamento em `console.*`. | **PASS** |
+| `httpClient` envia `credentials: "include"`, `X-Requested-With: finora-web` e enfileira retries com single-flight refresh em `401` (`RF-03`, `RNF-01`, `M-01`) | `src/shared/api/httpClient.test.ts` (20 testes) | Valida envio de `credentials: "include"`, imposição imutável de `X-Requested-With: finora-web`, preservação de headers custom (`Idempotency-Key`), `Content-Type: application/json`, deduplicação de 3 requisições concorrentes em 1 único `/auth/refresh`, reuso de token em `401` atrasado, bloqueio de refresh duplicado após falha (`M-01`), limite de 1 retry em `401` persistente, bypass de refresh em rotas `/api/v1/auth/*` e `skipAuthRefresh`, tratamento de `204 No Content`, propagação de `AbortError`, fallback para erro não-JSON (`502`), `Retry-After` (segundos/HTTP-date/fronteiras), `NetworkError` em falha de rede/leitura de stream e `ApiError` em contrato Zod/JSON inválido. | **PASS** |
+| Componentes base acessíveis (`Button`, `Input`, `Dialog`, `Alert`) com alvos `>= 48x48 dp`, foco visível e zero violações `vitest-axe` (`RNF-04`, `CA-09`) | `src/shared/components/BaseComponents.test.tsx` (9 testes) | Valida todas as variantes de `Button` (`primary`, `secondary`, `danger`, `ghost`), `type="button"` padrão, `min-h-12`/`min-w-12` (`48x48 dp`), `aria-busy="true"` e bloqueio de clique em `disabled`/`isLoading`; `Input` com e sem erro/helper (`aria-invalid`, `aria-describedby`, `role="alert"`); `Alert` (`error` assertive vs `success`/`warning`/`info` polite); `Dialog` bloqueando clique no backdrop por padrão, fechamento opt-in no backdrop, `Escape`, `role="alertdialog"`, `showCloseButton={false}`, foco em painel sem focáveis, focus trap com recuperação de escape e restauração ao disparador; `vitest-axe` 0 violações. | **PASS** |
+| Shell `src/app/` (`AppRouter`, `AppLayout` mobile-first, `ErrorBoundary`) e tokens de `docs/DESIGN.md` (`RNF-04`, `CA-09`) | `src/app/App.test.tsx` (4 testes) + `src/app/tokens.css` | Valida navegação entre `/` (`Painel financeiro`) e `/transactions` (`Movimentações`), redirecionamento de rota desconhecida (`*` -> `/`), skip link `#main-content`, landmarks `Navegação principal` e `Navegação inferior`, saudação + botão `Sair`, `ErrorBoundary` sem stack trace com recuperação via `Tentar novamente`, e `vitest-axe` 0 violações em todos os estados. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em arquivos de teste do frontend)
+
+1. **`frontend/src/shared/api/httpClient.test.ts` (+7 testes, total 20):**
+   - Adicionado teste para `204 No Content` sem parsing JSON.
+   - Adicionado teste de propagação direta de `AbortError` sem encapsulamento em `NetworkError`.
+   - Adicionado teste de bypass de refresh em `401` para `/api/v1/auth/register`, `/api/v1/auth/refresh`, `/api/v1/auth/logout` e `skipAuthRefresh: true`.
+   - Adicionado teste de fallback para `ApiError` genérico quando resposta de erro retorna HTML não-JSON (`502`).
+   - Adicionado teste de preservação de `Idempotency-Key`, imposição não sobrescrevível de `X-Requested-With: finora-web`, `Content-Type: application/json` e omissão de `Authorization` com `skipAuth: true`.
+   - Adicionado teste de limpeza de token e notificação `sessionExpired` quando `/auth/refresh` falha por erro de rede ou contrato inválido (`accessToken: ""`).
+   - Adicionado teste de fronteiras para `parseRetryAfterHeader` (`null`, `""`, `"   "`, `"0"`, `"-10"`, `"  15  "`) e `buildFieldErrorMap` (`undefined`, `[]`, campo duplicado preservando primeira mensagem).
+2. **`frontend/src/shared/components/BaseComponents.test.tsx` (+4 testes, total 9):**
+   - Adicionado teste de `Button` validando `type="button"`, classes de toque `min-h-12`/`min-w-12`, variantes `danger`/`ghost`, `fullWidth`, bloqueio de clique em `disabled`/`isLoading` e `vitest-axe`.
+   - Adicionado teste de `Input` sem erro (`aria-invalid` ausente, sem `role="alert"`) e apenas com `helperText` + `vitest-axe`.
+   - Adicionado teste de `Alert` variantes `warning` e `info` com `role="status"` + `aria-live="polite"` + `vitest-axe`.
+   - Adicionado teste de `Dialog` para `open={false}`, `role="alertdialog"`, `showCloseButton={false}`, `closeOnBackdropClick={true}`, clique interno sem fechar e `Tab` em painel sem elementos focáveis + `vitest-axe`.
+3. **`frontend/src/app/App.test.tsx` (+1 teste + ampliação de `ErrorBoundary`, total 4):**
+   - Ampliado teste do `ErrorBoundary` para validar `vitest-axe` no estado de erro e recuperação real da renderização ao clicar em `"Tentar novamente"` com chamada a `onReset`.
+   - Adicionado teste de redirecionamento de rota desconhecida (`*` -> `/`), skip link (`#main-content`) e landmarks de navegação desktop/mobile + `vitest-axe`.
+
+### 4. Checklist de Saída do `qa-engineer` (`T-09`)
+
+- [x] Escrita restrita exclusivamente a arquivos de teste (`*.test.ts`/`*.test.tsx`) e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% do DoD da `T-09`, `CA-09`, `CA-10` e pontos de `docs/REVIEW.md` cobertos por testes automatizados.
+- [x] Suíte completa executada (`typecheck`, `lint`, `vitest run` com `vitest-axe`, `vite build`) com **33 testes, 0 falhas, 0 erros e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-08`) preservado integralmente.
+
+Status: APROVADO

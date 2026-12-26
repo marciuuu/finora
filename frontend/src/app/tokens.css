@@ -1,0 +1,87 @@
+/* src/app/tokens.css — Fonte única de verdade (Tailwind v4 + docs/DESIGN.md) */
+@import "tailwindcss";
+
+@theme {
+  /* === PALETA DE SUPERFÍCIES === */
+  --color-bg: #f7fcfa;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #e5f7f0;
+  --color-surface-danger: #fff0eb;
+  --color-surface-warning: #fff4e0;
+
+  /* === PALETA DE TEXTO === */
+  --color-text-primary: #203c38;
+  --color-text-secondary: #4a635d;
+  --color-text-on-primary: #ffffff;
+  --color-text-on-primary-muted: #e5f7f0;
+
+  /* === COR PRIMÁRIA (MARCA FINORA) === */
+  --color-primary: #087d68;
+  --color-primary-strong: #176b5a;
+  --color-primary-hover: #115245;
+
+  /* === ESTADOS SEMÂNTICOS (SEMPRE COM ÍCONE + TEXTO) === */
+  --color-income: #087d68;
+  --color-expense: #b54747;
+  --color-expense-strong: #992e33;
+  --color-warning: #8a4b00;
+
+  /* === BORDAS E FOCO === */
+  --color-border-subtle: #ddeee8;
+  --color-border-control: #72837e;
+  --color-focus-ring: #176b5a;
+  --color-backdrop: rgba(21, 63, 53, 0.56);
+
+  /* === TIPOGRAFIA (INTER) === */
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --text-display: 1.75rem;
+  --text-display--line-height: 1.2;
+  --text-h1: 1.5rem;
+  --text-h1--line-height: 1.25;
+  --text-h2: 1.125rem;
+  --text-h2--line-height: 1.35;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-body-sm: 0.875rem;
+  --text-body-sm--line-height: 1.45;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.4;
+
+  /* === ESCALA DE ESPAÇAMENTO (BASE 4px / 8px) === */
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-5: 1.25rem;
+  --spacing-6: 1.5rem;
+  --spacing-8: 2rem;
+
+  /* === RAIOS DE BORDA === */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+  --radius-full: 9999px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+}
