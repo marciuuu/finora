@@ -1124,3 +1124,118 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-10`) preservado integralmente.
 
 Status: APROVADO
+
+
+
+---
+
+## T-12 — Modal de Registro de Despesa/Receita (Rascunho, Idempotência, Retry e Cancelamento Seguro)
+
+- **Data:** 2026-12-27
+- **Requisitos:** `RF-04`, `RF-06`, `RF-07`, `RNF-04`, `RNF-05`, `RNF-06`, `RNF-07`, `CA-07`, `CA-08`, `CA-09` (Modo: `TDD Estrito (Red -> Green -> Refactor)`)
+- **Ressalva de `docs/REVIEW.md` validada em testes:** `M-01` (`useCreateTransaction` associando a `Idempotency-Key` à impressão serializada do payload — reutilizando a mesma chave em retries idênticos, gerando nova chave quando o usuário revisa/altera campos após falha e reutilizando a nova chave em retries subsequentes).
+
+### 1. Execução da Suíte de Testes e Qualidade
+
+- **Comandos executados:**
+  1. **Baseline (pré-complementação QA):** `npm --prefix frontend run typecheck`, `npm --prefix frontend run lint`, `npm --prefix frontend test` → **0 erros de tipo, 0 erros/warnings de lint, 143/143 testes passando** (23 arquivos, 0 falhas, 0 ignorados).
+  2. **Final (pós-complementação QA):**
+     - `npm --prefix frontend run typecheck` (`tsc --noEmit`) → **0 erros** (exit code `0`)
+     - `npm --prefix frontend run lint` (`eslint .`) → **0 erros, 0 warnings** (exit code `0`)
+     - `npm --prefix frontend run build` (`tsc --noEmit && vite build`) → **BUILD SUCCESS** (`1687 modules transformed`, `built in 4.16s`)
+     - `npm --prefix frontend test` (`vitest run`) → **159/159 testes passando** (24 arquivos, **0 falhas, 0 ignorados**)
+- **Saída real (pós-complementação QA):**
+  ```text
+  > finora-frontend@0.1.0 typecheck
+  > tsc --noEmit
+
+  > finora-frontend@0.1.0 lint
+  > eslint .
+
+  > finora-frontend@0.1.0 build
+  > tsc --noEmit && vite build
+
+  vite v6.4.6 building for production...
+  transforming...
+  ✓ 1687 modules transformed.
+  rendering chunks...
+  computing gzip size...
+  dist/index.html                   0.72 kB │ gzip:   0.41 kB
+  dist/assets/index-C1fFY470.css   18.23 kB │ gzip:   4.55 kB
+  dist/assets/index-BMUx5cRY.js   375.67 kB │ gzip: 111.96 kB
+  ✓ built in 4.16s
+
+  > finora-frontend@0.1.0 test
+  > vitest run
+
+   RUN  v3.2.7 D:/Workspace/Projects/finora/frontend
+
+   ✓ src/features/dashboard/hooks/useDashboardSummary.test.ts (6 tests) 703ms
+   ✓ src/features/auth/hooks/useAuth.test.tsx (9 tests) 1530ms
+   ✓ src/features/dashboard/components/CategorySummaryList.test.tsx (3 tests) 1575ms
+   ✓ src/features/auth/components/ProtectedRoute.test.tsx (3 tests) 900ms
+   ✓ src/features/transactions/components/DiscardDraftDialog.test.tsx (2 tests) 1007ms
+   ✓ src/shared/components/BaseComponents.test.tsx (9 tests) 3179ms
+   ✓ src/app/App.test.tsx (4 tests) 2564ms
+   ✓ src/shared/api/httpClient.test.ts (20 tests) 130ms
+   ✓ src/features/dashboard/components/DashboardPage.test.tsx (9 tests) 5434ms
+   ✓ src/features/transactions/hooks/useCreateTransaction.test.ts (6 tests) 134ms
+   ✓ src/features/auth/components/LoginPage.test.tsx (8 tests) 7070ms
+   ✓ src/features/transactions/components/TransactionModal.test.tsx (9 tests) 7901ms
+   ✓ src/features/auth/components/RegisterPage.test.tsx (6 tests) 8272ms
+   ✓ src/features/dashboard/api/dashboardApi.test.ts (4 tests) 56ms
+   ✓ src/features/auth/api/authApi.test.ts (6 tests) 53ms
+   ✓ src/features/transactions/hooks/useTransactionDraft.test.ts (6 tests) 115ms
+   ✓ src/features/transactions/api/categoriesApi.test.ts (3 tests) 50ms
+   ✓ src/features/auth/model/authSchemas.test.ts (9 tests) 30ms
+   ✓ src/features/transactions/model/transactionSchemas.test.ts (10 tests) 22ms
+   ✓ src/features/transactions/api/transactionsApi.test.ts (2 tests) 28ms
+   ✓ src/shared/formatters/currency.test.ts (8 tests) 12ms
+   ✓ src/features/auth/model/authError.test.ts (6 tests) 12ms
+   ✓ src/features/dashboard/model/dashboardSchemas.test.ts (7 tests) 17ms
+   ✓ src/features/transactions/hooks/useCategories.test.ts (4 tests) 182ms
+
+   Test Files  24 passed (24)
+        Tests  159 passed (159)
+     Start at  11:09:26
+     Duration  35.37s
+  ```
+
+### 2. Matriz de Validação do DoD (`T-12`)
+
+| Critério do DoD / Requisito | Cobertura de Testes / Evidência | Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| `"Adicionar despesa"` abre modal com `EXPENSE` pré-selecionado e data de hoje (`America/Sao_Paulo`); alternância para `INCOME` recarrega categorias compatíveis (`RF-04`, `RF-06`, `CA-07`) | `transactionSchemas.test.ts` (10), `useCategories.test.ts` (4), `categoriesApi.test.ts` (3), `TransactionModal.test.tsx` (9), `DashboardPage.test.tsx` (9) | Valida pré-seleção de `EXPENSE`, fuso `America/Sao_Paulo` (ex.: `2026-04-13T01:30:00Z` -> `2026-04-12`), alternância para `INCOME` recarregando categorias compatíveis, cancelamento de requisições anteriores com `AbortController`, descarte de respostas fora de ordem e recuperação de erro no carregamento de categorias via `"Tentar novamente"`. | **PASS** |
+| Clique no backdrop não fecha nem limpa; rascunho persiste em `sessionStorage`; cancelar com dados exibe `"Descartar o preenchimento?"`; cancelar limpo fecha direto (`RF-07`, `CA-07`) | `useTransactionDraft.test.ts` (6), `DiscardDraftDialog.test.tsx` (2), `TransactionModal.test.tsx` (9) | Valida persistência e restauração via `sessionStorage` (`finora_transaction_draft_v1`), fallback seguro para JSON corrompido ou schema inválido, bloqueio de fechamento via backdrop, diálogo `alertdialog` `"Descartar o preenchimento?"` com foco inicial em `"Continuar preenchendo"` (preservando dados), limpeza ao confirmar `"Descartar"` e fechamento direto quando o formulário está limpo. | **PASS** |
+| Validação exibe mensagens exatas da seção 8.7 preservando demais campos e sem aritmética `float` (`RF-06`, `RNF-06`, `CA-08`) | `transactionSchemas.test.ts` (10), `TransactionModal.test.tsx` (9) | Valida normalização monetária via `BigInt` acima de `Number.MAX_SAFE_INTEGER` (`9007199254740993,99`), fronteira mínima `0,01`, rejeição de `0`, negativos, `+10,00`, `> 2` casas, notação científica e agrupamento inválido; datas de fronteira (`2000-01-01`, bissexto `2024-02-29` vs `2026-02-29`, futuras); descrição `200` vs `201` chars; mensagens exatas (`"Informe um valor maior que zero."`, `"Selecione uma categoria."`, `"Verifique a data informada."`, `"A descrição deve ter no máximo 200 caracteres."`) com `aria-invalid="true"` preservando os demais campos, tanto client-side quanto em `422` do servidor. | **PASS** |
+| Envio desabilita botão com `"Salvando..."`, bloqueia duplo submit e reutiliza `Idempotency-Key` UUID v4 em retries; revisão de payload gera nova chave (`M-01`) (`RNF-05`, `RNF-07`, `CA-08`) | `transactionsApi.test.ts` (2), `useCreateTransaction.test.ts` (6), `TransactionModal.test.tsx` (9) | Valida `POST /api/v1/transactions` com `Idempotency-Key`, `Authorization: Bearer`, `X-Requested-With: finora-web`, `credentials: "include"` e `AbortSignal`; botão `"Salvando..."` desabilitado com `aria-busy="true"` bloqueando duplo clique concorrente; reuso da mesma chave em retries idênticos; geração de nova chave ao editar payload após erro (`M-01`) e reuso da nova chave; diferenciação entre `resetError` (mantém chave) e `resetIntent` (descarta chave). | **PASS** |
+| Falha oferece `"Tentar novamente"`, `"Revisar dados"` e `"Cancelar"`; sucesso limpa rascunho, anuncia `"Despesa salva"` / `"Receita salva"` via `aria-live` e atualiza Painel (`RF-06`, `RNF-04`, `CA-08`) | `useCreateTransaction.test.ts` (6), `TransactionModal.test.tsx` (9), `DashboardPage.test.tsx` (9) | Valida mapeamento de falhas de rede, `409`, `429` (com e sem `Retry-After`) e `500` como retryables preservando os dados, ações `"Tentar novamente"`, `"Revisar dados"` e `"Cancelar"` (abrindo `DiscardDraftDialog`), limpeza do `sessionStorage` no sucesso, anúncio via `role="status"` (`"Despesa salva"` e `"Receita salva"`) e recarga automática do `DashboardPage`. | **PASS** |
+| Acessibilidade WCAG 2.2 AA (`vitest-axe` 0 violações, alvos `>= 48x48 dp`, ícones + rótulos textuais), segurança estática e regressão `T-09`..`T-11` (`RNF-04`, `RNF-10`, `CA-09`) | 24 arquivos (159 testes: 44 em `T-12` + 115 de `T-09`..`T-11`) + varredura estática em `frontend/src/features/transactions/` | Zero violações `vitest-axe` em `TransactionModal` (padrão, erro de categorias, erro `422`), `DiscardDraftDialog` e `DashboardPage`; alvos `min-h-12` (`48dp`) verificados nos controles interativos; zero ocorrências de `any`, `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `@ts-ignore`, `localStorage`, `parseFloat` ou `Number(` em produção; 115/115 testes anteriores sem regressão. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em arquivos de teste do frontend)
+
+1. **`frontend/src/features/transactions/hooks/useCategories.test.ts` (novo arquivo — +4 testes):**
+   - Criada suíte unitária dedicada para `useCategories`: estado `idle` quando `enabled: false`, recuperação de erro via `reload()`, transição imediata para `loading` na troca de `type` com abort via `AbortController` e descarte de respostas tardias fora de ordem, e abort seguro no unmount.
+2. **`frontend/src/features/transactions/model/transactionSchemas.test.ts` (+1 teste + ampliação de fronteiras, total 10):**
+   - Adicionadas fronteiras `BigInt` (`9007199254740993,99`), mínimo `0,01`, zeros à esquerda, rejeição de `+10,00`, `R$ 0,00`, agrupamento inválido (`1.25,00`, `1,250.50`), notação científica (`1e5`), anos bissextos (`2024-02-29` vs `2026-02-29`), meses `00`/`13`, fronteira exata de `200` caracteres em `description` pós-trim, `categoryId` não-UUID e rejeição de float/moeda não-`BRL` em `transactionResponseSchema`.
+3. **`frontend/src/features/transactions/api/categoriesApi.test.ts` (+1 teste, total 3):**
+   - Adicionado teste de `listCategories()` sem parâmetro `type` (`/api/v1/categories`) verificando repasse de `AbortSignal`, `Authorization: Bearer` e `X-Requested-With: finora-web`.
+4. **`frontend/src/features/transactions/api/transactionsApi.test.ts` (+1 teste + ampliação, total 2):**
+   - Adicionada asserção de `credentials: "include"` e teste de repasse de `AbortSignal` + rejeição de resposta malformada via contrato Zod.
+5. **`frontend/src/features/transactions/hooks/useTransactionDraft.test.ts` (+2 testes, total 6):**
+   - Adicionados testes para fallback seguro quando `sessionStorage` contém JSON válido com schema inválido e preservação de `categoryId` ao chamar `setType` com o mesmo tipo já ativo.
+6. **`frontend/src/features/transactions/hooks/useCreateTransaction.test.ts` (+2 testes, total 6):**
+   - Adicionados testes para mapeamento retryable de `409`, `429` (com e sem `Retry-After`) e `500`, e comportamento distinto entre `resetError()` (preserva `Idempotency-Key`) e `resetIntent()` (descarta chave).
+7. **`frontend/src/features/transactions/components/TransactionModal.test.tsx` (+4 testes, total 9):**
+   - Adicionados testes para fechamento direto sem `DiscardDraftDialog` quando o formulário está limpo, recuperação de erro ao carregar categorias (`"Tentar novamente"` + `vitest-axe`), exibição inline de erros `422` do servidor preservando campos (`vitest-axe`), e acionamento do `"Cancelar"` dentro do alerta de erro retryable + verificação de alvos `>= 48dp` (`min-h-12`).
+8. **`frontend/src/features/dashboard/components/DashboardPage.test.tsx` (+1 teste, total 9):**
+   - Adicionado teste ponta a ponta de salvamento de receita (`INCOME`) validando anúncio `"Receita salva"` via `role="status"` e recarga do resumo mensal.
+
+### 4. Checklist de Saída do `qa-engineer` (`T-12`)
+
+- [x] Escrita restrita exclusivamente a arquivos de teste (`*.test.ts`/`*.test.tsx`) e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% do DoD da `T-12`, `CA-07`, `CA-08`, `CA-09` e ressalva `M-01` de `docs/REVIEW.md` cobertos por testes automatizados.
+- [x] Suíte completa validada (`typecheck`, `lint`, `vitest` + `vitest-axe`, `vite build`) com **159 testes, 0 falhas e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-11`) preservado integralmente.
+
+Status: APROVADO

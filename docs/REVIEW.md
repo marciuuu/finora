@@ -262,6 +262,8 @@ Veredito: APROVADO
 
 ---
 
+---
+
 # REVIEW — Tarefa `T-04` (Endpoints Auth + Refresh + Rate Limit)
 
 - **Revisor:** `code-reviewer` (somente leitura no código; escrita apenas neste arquivo)
@@ -329,7 +331,7 @@ A validação limita a 72 *caracteres* (`@Size`/`MAX_PASSWORD_LENGTH`), mas o BC
 
 Checagem estática apenas do diff das correções (sem executar Maven; suíte completa informada como verde pelo usuário). M-01, M-02 e M-03 estão **RESOLVIDOS**, sem regressão de segurança identificada; foi adicionada somente a sugestão S-08.
 
-## Veredito: APROVADO
+Veredito: APROVADO
 
 Nenhum achado `Crítico`. Recomenda-se tratar **M-01** (500 em e-mail inválido) e **M-02** (reset do balde) ainda no ciclo de T-04/T-05, e **M-03** antes do gate final (T-15).
 
@@ -393,7 +395,7 @@ Nenhum.
 | `mvn test` 100% | Informado pelo usuário (205 testes, BUILD SUCCESS); não reexecutado. |
 | CA-01 / CA-06 (nível de domínio) | Atendidos no código; M-01 deve ser tratado antes de T-06/T-08. |
 
-## Veredito: APROVADO
+Veredito: APROVADO
 
 Nenhum achado `Crítico`. Recomenda-se tratar **M-01** e **M-03** antes de iniciar T-06 (primeira superfície que aceita valores e `categoryId` do cliente) e **M-02** até o gate final.
 
@@ -418,7 +420,7 @@ Nenhum.
 - **M-02 — [RESOLVIDO]** O TTL curto de `IN_PROGRESS` não permite mais que uma requisição antiga confirme a transação depois que sua reserva expirou e foi substituída: `markCompleted` usa o fencing token `id = :reservationId`; se nenhuma linha for atualizada, o use case lança `IdempotencyConflictException` dentro da mesma transação do `save`, provocando rollback. O teste real em PostgreSQL confirma que a transação é revertida e a reserva nova permanece intacta.
 - **M-03 — [RESOLVIDO]** O use case exige `TransactionOperations` injetado; foi removido o fallback `withoutTransaction`, garantindo que gravação da transação e conclusão da idempotência dependam de transação configurada.
 
-## Veredito: APROVADO
+Veredito: APROVADO
 
 M-01, M-02 e M-03 resolvidos. Nenhum achado Crítico ou Médio remanescente identificado no escopo desta revisão.
 
@@ -439,7 +441,7 @@ Nenhum.
 
 - **M-01 — [RESOLVIDO]** PATCHes concorrentes não perdem mais atualizações: `UpdateTransactionUseCase` executa em transação e lê a linha com `SELECT ... FOR UPDATE`; `updateActive` também exige `updated_at = :expectedUpdatedAt`. O teste de integração concorrente verifica atualização simultânea de campos distintos e rejeita escrita obsoleta.
 
-## Veredito: APROVADO
+Veredito: APROVADO
 
 ---
 
@@ -481,7 +483,7 @@ Nenhum.
 - Falha ao ler o corpo de resposta é convertida em `NetworkError`, e JSON inválido em `ApiError`; há teste correspondente.
 - O diálogo agora recupera o foco quando este escapa e restaura o foco ao disparador; foi adicionado teste de teclado. A inspeção estática confirma o fluxo, sem execução dos testes.
 
-## Veredito: APROVADO
+Veredito: APROVADO
 
 M-01 resolvido. O usuário informou que typecheck, lint, vitest e build passaram; esses comandos não foram executados nesta revisão. `frontend/` continua untracked, então seu conteúdo não aparece em `git diff`; a reavaliação foi estática sobre a guarda e o teste atuais, restrita ao achado M-01. Nenhum achado Crítico ou Médio aberto identificado nesse escopo.
 
@@ -507,3 +509,26 @@ Veredito: APROVADO
   - **M-01 — [RESOLVIDO]** Ao trocar `month`, o hook agora retorna `loading` e `summary: null` no próprio render até o estado pertencer ao mês solicitado; a guarda `isActive` e o `AbortController` impedem que respostas de requisições canceladas/substituídas sobrescrevam o resumo atual. Testes adicionados cobrem ausência de dados antigos no render da troca e resposta tardia fora de ordem.
 
 Veredito: APROVADO
+
+---
+
+## T-12 — Modal de Registro de Despesa/Receita
+
+- **Escopo:** arquivos novos em `frontend/src/features/transactions/` e integração do modal no `DashboardPage`. Revisão estática dos schemas, APIs, hooks, modal, diálogo de descarte e testes existentes. Os arquivos da feature estão untracked no Git; os testes não foram executados nesta revisão.
+- **Cobertura identificada:** existem testes para validação e datas, persistência do rascunho, envio/idempotência, bloqueio de duplo submit, APIs, modal, descarte e acessibilidade do diálogo.
+
+### Crítico
+
+Nenhum.
+
+### Médio
+
+- **M-01 — [RESOLVIDO]** `frontend/src/features/transactions/hooks/useCreateTransaction.ts` — **Regra violada:** Playbook 05 §1 (corretude e casos de borda) e §3 (lacuna de caso de borda); contrato de idempotência da T-12. O hook agora associa a chave a uma impressão serializada do payload: mantém a chave ao repetir o mesmo payload e gera outra quando o payload muda. `useCreateTransaction.test.ts` e `TransactionModal.test.tsx` cobrem retry com chave igual, edição após falha com chave nova e retry do payload editado com a nova chave. A correção elimina o conflito persistente que impedia salvar dados revisados.
+
+### Sugestão
+
+Nenhum.
+
+Veredito: APROVADO
+
+M-01 resolvido após inspeção estática dos arquivos atuais indicados pelo usuário. Não executei testes, lint ou build; validação reportada pelo usuário.

@@ -7,6 +7,8 @@ import { NetworkError } from "../../../shared/api/problemDetail";
 import type { AuthApi } from "../../auth/api/authApi";
 import { AuthProvider } from "../../auth/hooks/AuthProvider";
 import type { AuthResponse } from "../../auth/model/authSchemas";
+import type { CategoriesApi } from "../../transactions/api/categoriesApi";
+import type { TransactionsApi } from "../../transactions/api/transactionsApi";
 import type { DashboardApi } from "../api/dashboardApi";
 import type { DashboardSummary } from "../model/dashboardSchemas";
 import { DashboardPage } from "./DashboardPage";
@@ -234,6 +236,158 @@ describe("DashboardPage", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/R\$\s*1\.749,50/)).toBeInTheDocument();
+    });
+    expect(getSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens TransactionModal on Adicionar despesa, announces Despesa salva, and reloads summary", async () => {
+    window.sessionStorage.clear();
+    const user = userEvent.setup();
+    const categoryId = "550e8400-e29b-41d4-a716-446655440001";
+    const getSummary = vi.fn<DashboardApi["getSummary"]>(() =>
+      Promise.resolve(POPULATED_SUMMARY),
+    );
+    const categoriesApi: CategoriesApi = {
+      listCategories: vi.fn<CategoriesApi["listCategories"]>(() =>
+        Promise.resolve([
+          {
+            id: categoryId,
+            name: "Alimentação",
+            slug: "alimentacao",
+            type: "EXPENSE",
+            iconKey: "utensils",
+            isSystem: true,
+          },
+        ]),
+      ),
+    };
+    const transactionsApi: TransactionsApi = {
+      createTransaction: vi.fn<TransactionsApi["createTransaction"]>(() =>
+        Promise.resolve({
+          id: "550e8400-e29b-41d4-a716-446655440099",
+          type: "EXPENSE",
+          amount: "50.00",
+          currency: "BRL",
+          category: { id: categoryId, name: "Alimentação", iconKey: "utensils" },
+          occurredAt: "2026-04-12",
+          description: "Jantar",
+          createdAt: "2026-04-12T20:00:00Z",
+          updatedAt: "2026-04-12T20:00:00Z",
+        }),
+      ),
+    };
+
+    render(
+      <MemoryRouter>
+        <AuthProvider api={createAuthApiMock()}>
+          <DashboardPage
+            api={{ getSummary }}
+            categoriesApi={categoriesApi}
+            transactionsApi={transactionsApi}
+          />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Adicionar despesa/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Adicionar despesa/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Alimentação" })).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Valor (R$)"), "50,00");
+    await user.selectOptions(screen.getByLabelText("Categoria"), categoryId);
+    await user.click(screen.getByRole("button", { name: "Salvar despesa" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("Despesa salva");
+    });
+    expect(getSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it("announces Receita salva and reloads summary when saving an INCOME transaction", async () => {
+    window.sessionStorage.clear();
+    const user = userEvent.setup();
+    const salaryCategoryId = "550e8400-e29b-41d4-a716-446655440007";
+    const getSummary = vi.fn<DashboardApi["getSummary"]>(() =>
+      Promise.resolve(POPULATED_SUMMARY),
+    );
+    const categoriesApi: CategoriesApi = {
+      listCategories: vi.fn<CategoriesApi["listCategories"]>((type) =>
+        Promise.resolve(
+          type === "INCOME"
+            ? [
+                {
+                  id: salaryCategoryId,
+                  name: "Salário/Renda",
+                  slug: "salario-renda",
+                  type: "INCOME",
+                  iconKey: "wallet",
+                  isSystem: true,
+                },
+              ]
+            : [
+                {
+                  id: "550e8400-e29b-41d4-a716-446655440001",
+                  name: "Alimentação",
+                  slug: "alimentacao",
+                  type: "EXPENSE",
+                  iconKey: "utensils",
+                  isSystem: true,
+                },
+              ],
+        ),
+      ),
+    };
+    const transactionsApi: TransactionsApi = {
+      createTransaction: vi.fn<TransactionsApi["createTransaction"]>(() =>
+        Promise.resolve({
+          id: "550e8400-e29b-41d4-a716-446655440100",
+          type: "INCOME",
+          amount: "3200.00",
+          currency: "BRL",
+          category: { id: salaryCategoryId, name: "Salário/Renda", iconKey: "wallet" },
+          occurredAt: "2026-04-12",
+          description: "Salário",
+          createdAt: "2026-04-12T20:00:00Z",
+          updatedAt: "2026-04-12T20:00:00Z",
+        }),
+      ),
+    };
+
+    render(
+      <MemoryRouter>
+        <AuthProvider api={createAuthApiMock()}>
+          <DashboardPage
+            api={{ getSummary }}
+            categoriesApi={categoriesApi}
+            transactionsApi={transactionsApi}
+          />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Adicionar despesa/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Adicionar despesa/i }));
+    await user.click(screen.getByRole("radio", { name: /Receita/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Salário/Renda" })).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Valor (R$)"), "3200,00");
+    await user.selectOptions(screen.getByLabelText("Categoria"), salaryCategoryId);
+    await user.click(screen.getByRole("button", { name: "Salvar receita" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("Receita salva");
     });
     expect(getSummary).toHaveBeenCalledTimes(2);
   });

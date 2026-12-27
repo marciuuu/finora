@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { AppLayout } from "../../../app/AppLayout";
 import { Alert, Button } from "../../../shared/components";
@@ -8,6 +9,10 @@ import {
   formatMonthLabelPtBr,
 } from "../../../shared/formatters/currency";
 import { useAuth } from "../../auth/hooks/useAuth";
+import type { CategoriesApi } from "../../transactions/api/categoriesApi";
+import type { TransactionsApi } from "../../transactions/api/transactionsApi";
+import { TransactionModal } from "../../transactions/components/TransactionModal";
+import type { TransactionResponse } from "../../transactions/model/transactionSchemas";
 import type { DashboardApi } from "../api/dashboardApi";
 import { useDashboardSummary } from "../hooks/useDashboardSummary";
 import { isDashboardEmpty, type DashboardSummary } from "../model/dashboardSchemas";
@@ -15,6 +20,8 @@ import { CategorySummaryList } from "./CategorySummaryList";
 
 export interface DashboardPageProps {
   api?: DashboardApi;
+  categoriesApi?: CategoriesApi;
+  transactionsApi?: TransactionsApi;
   month?: string;
   onAddExpense?: () => void;
 }
@@ -128,9 +135,32 @@ function DashboardContent({
   );
 }
 
-export function DashboardPage({ api, month, onAddExpense }: DashboardPageProps) {
+export function DashboardPage({
+  api,
+  categoriesApi,
+  transactionsApi,
+  month,
+  onAddExpense,
+}: DashboardPageProps) {
   const { user, logout } = useAuth();
   const { status, summary, errorMessage, reload } = useDashboardSummary({ api, month });
+  const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  function handleOpenAddExpense(): void {
+    if (onAddExpense) {
+      onAddExpense();
+      return;
+    }
+    setSuccessMessage(null);
+    setIsTransactionModalOpen(true);
+  }
+
+  function handleTransactionSaved(transaction: TransactionResponse): void {
+    setIsTransactionModalOpen(false);
+    setSuccessMessage(transaction.type === "INCOME" ? "Receita salva" : "Despesa salva");
+    reload();
+  }
 
   return (
     <AppLayout
@@ -151,6 +181,8 @@ export function DashboardPage({ api, month, onAddExpense }: DashboardPageProps) 
           )}
         </div>
 
+        {successMessage && <Alert variant="success">{successMessage}</Alert>}
+
         {status === "loading" && <DashboardSkeleton />}
 
         {status === "error" && (
@@ -168,9 +200,19 @@ export function DashboardPage({ api, month, onAddExpense }: DashboardPageProps) 
         )}
 
         {status === "success" && summary && (
-          <DashboardContent summary={summary} onAddExpense={onAddExpense} />
+          <DashboardContent summary={summary} onAddExpense={handleOpenAddExpense} />
         )}
       </section>
+
+      <TransactionModal
+        open={isTransactionModalOpen}
+        categoriesApi={categoriesApi}
+        transactionsApi={transactionsApi}
+        onClose={() => {
+          setIsTransactionModalOpen(false);
+        }}
+        onSuccess={handleTransactionSaved}
+      />
     </AppLayout>
   );
 }
