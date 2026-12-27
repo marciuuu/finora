@@ -483,3 +483,16 @@ Nenhum.
 ## Veredito: APROVADO
 
 M-01 resolvido. O usuário informou que typecheck, lint, vitest e build passaram; esses comandos não foram executados nesta revisão. `frontend/` continua untracked, então seu conteúdo não aparece em `git diff`; a reavaliação foi estática sobre a guarda e o teste atuais, restrita ao achado M-01. Nenhum achado Crítico ou Médio aberto identificado nesse escopo.
+
+---
+
+## T-10 — Autenticação UI (Login/Cadastro/Sessão)
+
+- **Escopo:** somente as correções dos achados médios anteriores em `authError.ts` e `AuthProvider.tsx`, incluindo os testes novos em `authError.test.ts` e `useAuth.test.tsx`. Revisão estática; npm, typecheck, lint, build e testes não foram executados nesta revisão. A validação informada pelo usuário (65/65 testes, typecheck, lint e build aprovados) não foi reexecutada.
+
+### Achados
+
+- **M-01 — [RESOLVIDO]** `mapAuthSubmitError` não repassa mais `title`, `detail` ou mensagens livres de campo do `ProblemDetail`. Mensagens são fixas e apropriadas ao fluxo; erros 400/422 só apontam campos permitidos pela allowlist, e status não mapeados recebem mensagem genérica. `authError.test.ts` cobre conteúdo interno simulado, campo desconhecido e status mapeados.
+- **M-02 — [RESOLVIDO]** `AuthProvider` usa `sessionVersionRef` monotônico para ignorar sucesso ou falha tardios do refresh de boot após uma operação de login/cadastro/logout ou expiração de sessão. `useAuth.test.tsx` cobre refresh de boot tardio resolvendo após login e cadastro, além do caminho normal e logout.
+
+Veredito: APROVADO

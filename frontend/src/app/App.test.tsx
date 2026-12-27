@@ -1,26 +1,54 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
+import type { AuthApi } from "../features/auth/api/authApi";
+import { AuthProvider } from "../features/auth/hooks/AuthProvider";
+import type { AuthResponse } from "../features/auth/model/authSchemas";
 import { AppLayout } from "./AppLayout";
 import { AppRoutes } from "./AppRouter";
 import { ErrorBoundary } from "./ErrorBoundary";
+
+const AUTH_RESPONSE: AuthResponse = {
+  accessToken: "test-access-token",
+  expiresIn: 900,
+  user: {
+    id: "550e8400-e29b-41d4-a716-446655440000",
+    name: "Lucas Silva",
+    email: "lucas@email.com",
+  },
+};
+
+function createAuthenticatedApi(): AuthApi {
+  return {
+    login: vi.fn<AuthApi["login"]>(() => Promise.resolve(AUTH_RESPONSE)),
+    register: vi.fn<AuthApi["register"]>(() => Promise.resolve(AUTH_RESPONSE)),
+    refresh: vi.fn<AuthApi["refresh"]>(() => Promise.resolve(AUTH_RESPONSE)),
+    logout: vi.fn<AuthApi["logout"]>(() => Promise.resolve(undefined)),
+    getMe: vi.fn<AuthApi["getMe"]>(() => Promise.resolve(AUTH_RESPONSE.user)),
+  };
+}
 
 function CrashComponent(): never {
   throw new Error("Simulated render crash");
 }
 
 describe("App shell, layout, routing, and ErrorBoundary", () => {
-  it("navigates between Início and Movimentações and passes axe", async () => {
+  it("navigates between Início and Movimentações when authenticated and passes axe", async () => {
     const user = userEvent.setup();
+    const api = createAuthenticatedApi();
     const { container } = render(
       <MemoryRouter initialEntries={["/"]}>
-        <AppRoutes />
+        <AuthProvider api={api}>
+          <AppRoutes />
+        </AuthProvider>
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("heading", { name: "Painel financeiro" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Painel financeiro" })).toBeInTheDocument();
+    });
     expect(await axe(container)).toHaveNoViolations();
 
     const transactionsLinks = screen.getAllByRole("link", { name: "Movimentações" });
@@ -85,13 +113,18 @@ describe("App shell, layout, routing, and ErrorBoundary", () => {
   });
 
   it("redirects unknown routes to / and exposes accessible skip link and navigation landmarks", async () => {
+    const api = createAuthenticatedApi();
     const { container } = render(
       <MemoryRouter initialEntries={["/rota-desconhecida"]}>
-        <AppRoutes />
+        <AuthProvider api={api}>
+          <AppRoutes />
+        </AuthProvider>
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("heading", { name: "Painel financeiro" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Painel financeiro" })).toBeInTheDocument();
+    });
 
     const skipLink = screen.getByRole("link", { name: "Pular para o conteúdo principal" });
     expect(skipLink).toHaveAttribute("href", "#main-content");

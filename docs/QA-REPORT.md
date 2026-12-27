@@ -941,3 +941,99 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-08`) preservado integralmente.
 
 Status: APROVADO
+
+---
+
+## T-10 — Fluxo de Autenticação no Frontend (Login, Cadastro e Sessão em Memória)
+
+- **Data:** 2026-12-27
+- **Requisitos:** `RF-01`, `RF-02`, `RF-03`, `RNF-01`, `RNF-04`, `RNF-10`, `CA-09` (Modo: `TDD Estrito (Red -> Green -> Refactor)`)
+- **Ressalvas de `docs/REVIEW.md` validadas em testes:** `M-01` (`mapAuthSubmitError` usando exclusivamente mensagens fixas seguras por fluxo e allowlist de campos em `400`/`422`, sem repassar `title`, `detail` ou mensagens livres do `ProblemDetail`) e `M-02` (`AuthProvider` usando `sessionVersionRef` monotônico para ignorar resolução ou falha tardias do refresh de boot após `login`, `register`, `logout` ou expiração de sessão).
+
+### 1. Execução da Suíte de Testes e Qualidade
+
+- **Comandos executados:**
+  1. `npm --prefix frontend run typecheck` (`tsc --noEmit`) → **0 erros**
+  2. `npm --prefix frontend run lint` (`eslint .`) → **0 erros, 0 warnings**
+  3. `npm --prefix frontend test` (`vitest run`) → **Baseline:** 65/65 (10 arquivos); **Final pós-complementação QA:** **80/80** (10 arquivos, **0 falhas, 0 ignorados**)
+  4. `npm --prefix frontend run build` (`tsc --noEmit && vite build`) → **BUILD SUCCESS** (`8.88s`)
+- **Ambiente:** Node / Vite 6.3.5, TypeScript 5.8.3 (`strict`, `noImplicitAny`, `noUncheckedIndexedAccess`), ESLint 9 (`strictTypeChecked` + `jsx-a11y`), Vitest 3.2.7, Testing Library, `vitest-axe`
+- **Saída real (pós-complementação QA):**
+  ```text
+  > finora-frontend@0.1.0 lint
+  > eslint .
+
+  > finora-frontend@0.1.0 test
+  > vitest run
+
+   RUN  v3.2.7 D:/Workspace/Projects/finora/frontend
+
+   ✓ src/features/auth/model/authError.test.ts (6 tests) 23ms
+   ✓ src/features/auth/model/authSchemas.test.ts (9 tests) 28ms
+   ✓ src/shared/api/httpClient.test.ts (20 tests) 96ms
+   ✓ src/features/auth/api/authApi.test.ts (6 tests) 41ms
+   ✓ src/features/auth/hooks/useAuth.test.tsx (9 tests) 745ms
+   ✓ src/features/auth/components/ProtectedRoute.test.tsx (3 tests) 372ms
+   ✓ src/app/App.test.tsx (4 tests) 693ms
+   ✓ src/shared/components/BaseComponents.test.tsx (9 tests) 1147ms
+   ✓ src/features/auth/components/LoginPage.test.tsx (8 tests) 3751ms
+   ✓ src/features/auth/components/RegisterPage.test.tsx (6 tests) 4259ms
+
+   Test Files  10 passed (10)
+        Tests  80 passed (80)
+     Start at  09:59:14
+     Duration  15.04s
+
+  > finora-frontend@0.1.0 build
+  > tsc --noEmit && vite build
+
+  vite v6.4.6 building for production...
+  transforming...
+  ✓ 1673 modules transformed.
+  rendering chunks...
+  computing gzip size...
+  dist/index.html                   0.72 kB │ gzip:   0.41 kB
+  dist/assets/index-D3mgqmej.css   15.99 kB │ gzip:   4.15 kB
+  dist/assets/index-QookjtIE.js   347.06 kB │ gzip: 104.27 kB
+  ✓ built in 8.88s
+  ```
+
+### 2. Matriz de Validação do DoD (`T-10`)
+
+| Critério do DoD / Requisito | Cobertura de Testes / Evidência | Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| Schemas Zod validam nome, e-mail e senha com normalização e fronteiras; erros inline vinculados via `aria-invalid="true"` + `aria-describedby` preservando campos (`RF-01`, `RF-02`, `RNF-04`) | `authSchemas.test.ts` (9), `LoginPage.test.tsx` (8), `RegisterPage.test.tsx` (6) | Valida fronteiras de `name` (`2..100` pós-trim, rejeição de whitespace-only e `1`/`101`), `email` (trim + lowercase, fronteira `255` vs `256`), `password` (`8..128`, letra + número), `authResponseSchema` (`expiresIn > 0` inteiro, `accessToken`/`user` obrigatórios); formulários exibem erros inline com `aria-invalid="true"` e `aria-describedby` preservando dados digitados. | **PASS** |
+| Access token armazenado exclusivamente em memória (zero `localStorage`); reidratação no boot via `POST /api/v1/auth/refresh` e `X-Requested-With: finora-web` (`RF-03`, `RNF-01`) | `authApi.test.ts` (6), `useAuth.test.tsx` (9), `LoginPage.test.tsx`, `RegisterPage.test.tsx` + varredura estática em `frontend/src/features/auth/` | Zero ocorrências de `localStorage`, `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `@ts-ignore` ou `any` em produção; `login`/`register`/`refresh` omitem `Authorization` e enviam `credentials: "include"` + `X-Requested-With: finora-web`; `getMe` envia `Bearer` em memória; `localStorage.length === 0` confirmado em boot, login, cadastro e logout. | **PASS** |
+| Logout revoga no backend (`POST /api/v1/auth/logout`) e limpa estado em memória + `sessionStorage` mesmo em falha de rede (`RF-03`, `RNF-01`) | `authApi.test.ts` (6), `useAuth.test.tsx` (9) | Valida chamada a `/api/v1/auth/logout` (204), limpeza de `tokenStore`, limpeza de `sessionStorage` (rascunhos) e transição para `unauthenticated` tanto em sucesso quanto quando a requisição remota falha. | **PASS** |
+| Estados `loading` / `error` tratados, proteção contra open redirect e ressalvas `M-01`/`M-02` de `docs/REVIEW.md` (`RF-01`, `RF-02`, `RF-03`, `RNF-04`) | `authError.test.ts` (6), `useAuth.test.tsx` (9), `LoginPage.test.tsx` (8), `RegisterPage.test.tsx` (6), `ProtectedRoute.test.tsx` (3) | Valida `loading` (`Verificando sua sessão...` com `aria-busy="true"`, botões `"Entrando..."` / `"Criando conta..."` desabilitados), retry em erro de rede, `401` genérico no login, `409` no cadastro, `429` com e sem `Retry-After` válido, allowlist de campos por fluxo em `400`/`422` sem vazar `detail`/`title` (`M-01`), guarda monotônica `sessionVersionRef` ignorando refresh de boot tardio após login/cadastro/logout (`M-02`), bloqueio de open-redirect (`//evil.example/phish` -> `/`) e preservação de `pathname + search` em `ProtectedRoute`. | **PASS** |
+| Testes Testing Library (queries acessíveis) + `vitest-axe` 100% verdes e regressão `T-09` preservada (`CA-09`, `RNF-04`, `RNF-10`) | 10 arquivos de teste (80 testes: 47 em `features/auth/` + 33 de `T-09`) | Todas as páginas e estados (`LoginPage`, `RegisterPage`, `ProtectedRoute`, erro de validação, `401`, `409`, `422`, `429`, toggle de senha) passam `vitest-axe` com 0 violações; 33/33 testes anteriores de `T-09` sem regressões. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em arquivos de teste do frontend)
+
+1. **`frontend/src/features/auth/model/authSchemas.test.ts` (+1 teste + ampliação de fronteiras, total 9):**
+   - Adicionadas fronteiras de e-mail (`255` vs `256` caracteres), nome (`2`, `100`, `101`, whitespace-only, `"  A  "`), senha (`8`, `128`, `129` caracteres) e `authResponseSchema`/`authUserSchema` (`expiresIn` `0`, `-60`, `12.5`, `id`/`name` vazios).
+2. **`frontend/src/features/auth/model/authError.test.ts` (+3 testes, total 6):**
+   - Adicionada cobertura de `422` com isolamento de allowlist por fluxo (`name` filtrado em `login`), isolamento de `401`/`409` por fluxo, fallback de `429` para `retryAfterSeconds` `undefined`/`0`/`-5`/`1.5`, erro genérico desconhecido sem vazamento de mensagem e testes diretos de `extractZodFieldErrors` (primeira mensagem por campo e descarte de paths não-string).
+3. **`frontend/src/features/auth/api/authApi.test.ts` (+2 testes, total 6):**
+   - Adicionados testes para `getMe()` (`GET /api/v1/auth/me` com `Bearer` + validação Zod) e garantia de omissão do header `Authorization` em `register` e `refresh` mesmo com token pré-existente em memória.
+4. **`frontend/src/features/auth/hooks/useAuth.test.tsx` (+3 testes, total 9):**
+   - Adicionados testes para `useAuth()` fora de `AuthProvider` (erro descritivo), limpeza local de sessão e `sessionStorage` em `logout()` quando a chamada remota falha, e descarte de refresh de boot tardio após `logout()` (`M-02`).
+5. **`frontend/src/features/auth/components/LoginPage.test.tsx` (+3 testes, total 8):**
+   - Adicionados testes para bloqueio de open-redirect (`//evil.example/phish` -> `/`), redirecionamento automático quando já autenticado, erros de campo sanitizados em `400` e alerta `429` sem botão de retry + `vitest-axe`.
+6. **`frontend/src/features/auth/components/RegisterPage.test.tsx` (+3 testes, total 6):**
+   - Adicionados testes para estado `loading` (`Criando conta...` com `disabled` + `aria-busy="true"`), erros inline sanitizados em `422` + `vitest-axe`, e redirecionamento automático quando já autenticado.
+7. **`frontend/src/features/auth/components/ProtectedRoute.test.tsx` (ampliação, total 3):**
+   - Ampliado teste de redirecionamento para validar preservação exata de `pathname + search` (`/transactions?type=EXPENSE&page=1`) em `location.state.from`.
+
+### 4. Observação Não Bloqueante Identificada no QA
+
+- **Foco em campo inválido após erro `400`/`422` do servidor (`LoginPage.tsx` e `RegisterPage.tsx`):** `focusFirstInvalidField(feedback.fieldErrors)` é chamado dentro do bloco `catch` antes do `finally { setIsSubmitting(false) }` reabilitar os campos (`disabled={isSubmitting}`). Como `.focus()` em `<input disabled>` é ignorado pelo DOM, o foco programático funciona na validação client-side (Zod), mas não é aplicado após erro `400`/`422` vindo do servidor. Não bloqueia o DoD de `T-10` (`aria-invalid`, `aria-describedby`, alertas e `vitest-axe` funcionam normalmente); recomenda-se ajustar em refatoração futura (ex.: mover o foco para após `setIsSubmitting(false)` / `useEffect` ou `queueMicrotask`).
+
+### 5. Checklist de Saída do `qa-engineer` (`T-10`)
+
+- [x] Escrita restrita exclusivamente a arquivos de teste (`*.test.ts`/`*.test.tsx`) e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% do DoD da `T-10`, `CA-09` e ressalvas `M-01` e `M-02` de `docs/REVIEW.md` cobertos por testes automatizados.
+- [x] Suíte completa executada (`typecheck`, `lint`, `vitest run` com `vitest-axe`, `vite build`) com **80 testes, 0 falhas, 0 erros e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-09`) preservado integralmente.
+
+Status: APROVADO
