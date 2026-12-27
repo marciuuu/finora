@@ -260,7 +260,6 @@ Veredito: APROVADO
 
 ---
 
-
 ---
 
 # REVIEW — Tarefa `T-04` (Endpoints Auth + Refresh + Rate Limit)
@@ -457,6 +456,8 @@ Veredito: APROVADO
 
 ---
 
+---
+
 # REVIEW — Tarefa `T-09` (revisão do diff de correção)
 
 - **Escopo:** somente as alterações locais da correção em `frontend/` relacionadas aos achados da auditoria anterior. Como `frontend/` permanece untracked, o Git não apresenta seu conteúdo em `git diff`; a comparação foi feita contra os pontos registrados na revisão anterior e o estado atual dos arquivos/testes.
@@ -494,5 +495,15 @@ M-01 resolvido. O usuário informou que typecheck, lint, vitest e build passaram
 
 - **M-01 — [RESOLVIDO]** `mapAuthSubmitError` não repassa mais `title`, `detail` ou mensagens livres de campo do `ProblemDetail`. Mensagens são fixas e apropriadas ao fluxo; erros 400/422 só apontam campos permitidos pela allowlist, e status não mapeados recebem mensagem genérica. `authError.test.ts` cobre conteúdo interno simulado, campo desconhecido e status mapeados.
 - **M-02 — [RESOLVIDO]** `AuthProvider` usa `sessionVersionRef` monotônico para ignorar sucesso ou falha tardios do refresh de boot após uma operação de login/cadastro/logout ou expiração de sessão. `useAuth.test.tsx` cobre refresh de boot tardio resolvendo após login e cadastro, além do caminho normal e logout.
+
+Veredito: APROVADO
+
+---
+
+## T-11
+
+- **Escopo:** correção do estado de `useDashboardSummary` vinculada ao mês e testes adicionados para troca de mês e respostas fora de ordem. Revisão estática; `frontend/` permanece untracked, então o Git não expõe o conteúdo desses arquivos em `git diff`.
+- **Achados:**
+  - **M-01 — [RESOLVIDO]** Ao trocar `month`, o hook agora retorna `loading` e `summary: null` no próprio render até o estado pertencer ao mês solicitado; a guarda `isActive` e o `AbortController` impedem que respostas de requisições canceladas/substituídas sobrescrevam o resumo atual. Testes adicionados cobrem ausência de dados antigos no render da troca e resposta tardia fora de ordem.
 
 Veredito: APROVADO

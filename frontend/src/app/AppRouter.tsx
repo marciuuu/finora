@@ -3,28 +3,8 @@ import { LoginPage } from "../features/auth/components/LoginPage";
 import { ProtectedRoute } from "../features/auth/components/ProtectedRoute";
 import { RegisterPage } from "../features/auth/components/RegisterPage";
 import { useAuth } from "../features/auth/hooks/useAuth";
+import { DashboardPage } from "../features/dashboard/components/DashboardPage";
 import { AppLayout } from "./AppLayout";
-
-function DashboardShellPage() {
-  const { user, logout } = useAuth();
-  return (
-    <AppLayout
-      userName={user?.name}
-      onLogout={() => {
-        void logout();
-      }}
-    >
-      <section aria-labelledby="dashboard-heading" className="space-y-4">
-        <h1 id="dashboard-heading" className="text-h1 font-bold text-text-primary">
-          Painel financeiro
-        </h1>
-        <p className="text-body text-text-secondary">
-          Acompanhe seu saldo, receitas e despesas do mês com clareza.
-        </p>
-      </section>
-    </AppLayout>
-  );
-}
 
 function TransactionsShellPage() {
   const { user, logout } = useAuth();
@@ -53,7 +33,7 @@ export function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route element={<ProtectedRoute />}>
-        <Route path="/" element={<DashboardShellPage />} />
+        <Route path="/" element={<DashboardPage />} />
         <Route path="/transactions" element={<TransactionsShellPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

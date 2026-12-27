@@ -1037,3 +1037,90 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-09`) preservado integralmente.
 
 Status: APROVADO
+
+
+---
+
+## T-11 — Painel Financeiro Mensal no Frontend
+
+- **Data:** 2026-12-27
+- **Requisitos:** `RF-05`, `RNF-04`, `RNF-05`, `RNF-06`, `RNF-10`, `CA-09` (Modo: `TDD Estrito (Red -> Green -> Refactor)`)
+- **Ressalvas de `docs/REVIEW.md` validadas em testes:** `M-01` (`useDashboardSummary` retornando `loading` e `summary: null` no próprio render ao trocar `month`, descartando respostas ou erros tardios fora de ordem via guarda `isActive` e cancelando requisições anteriores com `AbortController`).
+
+### 1. Execução da Suíte de Testes e Qualidade
+
+- **Comandos executados:**
+  1. **Baseline (no terminal da sessão):** `npm --prefix frontend run typecheck`, `npm --prefix frontend run lint`, `npm --prefix frontend test` → **0 erros de tipo, 0 erros/warnings de lint, 109/109 testes passando** (16 arquivos, 0 falhas, 0 ignorados).
+  2. **Validação final pós-complementação QA (PowerShell externo do usuário, após travamento da execução em segundo plano no sandbox):** `npm --prefix frontend run typecheck`, `npm --prefix frontend run lint` (0 erros), `npm --prefix frontend test` (**115/115 testes passando** em 16 arquivos, 0 falhas, 0 ignorados) e `npm --prefix frontend run build` (`vite build` com sucesso).
+- **Saída real (Baseline registrada na sessão — pré-complementação QA):**
+  ```text
+  > finora-frontend@0.1.0 typecheck
+  > tsc --noEmit
+
+  > finora-frontend@0.1.0 lint
+  > eslint .
+
+  > finora-frontend@0.1.0 test
+  > vitest run
+
+   RUN  v3.2.7 D:/Workspace/Projects/finora/frontend
+
+   ✓ src/features/dashboard/api/dashboardApi.test.ts (4 tests) 24ms
+   ✓ src/shared/api/httpClient.test.ts (20 tests) 63ms
+   ✓ src/features/dashboard/hooks/useDashboardSummary.test.ts (4 tests) 507ms
+   ✓ src/features/auth/hooks/useAuth.test.tsx (9 tests) 761ms
+   ✓ src/features/auth/api/authApi.test.ts (6 tests) 20ms
+   ✓ src/features/auth/model/authSchemas.test.ts (9 tests) 15ms
+   ✓ src/features/auth/components/ProtectedRoute.test.tsx (3 tests) 332ms
+   ✓ src/features/dashboard/components/CategorySummaryList.test.tsx (2 tests) 415ms
+   ✓ src/features/dashboard/model/dashboardSchemas.test.ts (6 tests) 7ms
+   ✓ src/shared/formatters/currency.test.ts (8 tests) 5ms
+   ✓ src/shared/components/BaseComponents.test.tsx (9 tests) 1381ms
+   ✓ src/features/dashboard/components/DashboardPage.test.tsx (5 tests) 934ms
+   ✓ src/app/App.test.tsx (4 tests) 876ms
+   ✓ src/features/auth/model/authError.test.ts (6 tests) 5ms
+   ✓ src/features/auth/components/LoginPage.test.tsx (8 tests) 4022ms
+   ✓ src/features/auth/components/RegisterPage.test.tsx (6 tests) 4537ms
+
+   Test Files  16 passed (16)
+        Tests  109 passed (109)
+  ```
+- **Validação final pós-complementação QA (PowerShell externo):** `typecheck` (0 erros), `lint` (0 erros), `vitest` (16/16 arquivos, 115/115 testes aprovados, 0 falhas, 0 ignorados) e `vite build` (sucesso).
+
+### 2. Matriz de Validação do DoD (`T-11`)
+
+| Critério do DoD / Requisito | Cobertura de Testes / Evidência | Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| Formatador BRL (`src/shared/formatters/currency.ts`) opera sobre string decimal com `Intl.NumberFormat("pt-BR", BRL)` e zero aritmética `float` (`RNF-06`) | `currency.test.ts` (8) + varredura estática em `src/shared/formatters/` e `src/features/dashboard/` | Usa `BigInt` + arredondamento `HALF_EVEN` sem `parseFloat`/`Number` sobre valores monetários; preserva precisão acima de `Number.MAX_SAFE_INTEGER` (`9007199254740993.99`); valida fronteiras `-0.0049` -> `R$ 0,00`, `-0.0051` -> `-R$ 0,01`, `+12.5`, percentuais `HALF_EVEN`, rejeição de strings inválidas (`""`, `"1e5"`, `"NaN"`, `"10,50"`, `"10."`, `".50"`) e fallback seguro de `formatMonthLabelPtBr`. | **PASS** |
+| Contrato da API validado com Zod (`dashboardSchemas.ts`, `dashboardApi.ts`) (`RNF-06`, `RNF-10`) | `dashboardSchemas.test.ts` (7), `dashboardApi.test.ts` (4) | Rejeita números float no payload, moeda não-`BRL`, meses inválidos (`2026-13`, `2026-00`, `2026-4`, `""`, `2026-04-01`) antes de disparar HTTP, > 4 casas decimais, valores negativos em `totalIncome`/`totalExpense`/`total`/`percentage` e `categoryId` não-UUID; valida envio de `Bearer`, `X-Requested-With: finora-web`, `credentials: "include"` e repasse de `AbortSignal`. | **PASS** |
+| Exibe saldo, receitas (`+`), despesas (`-`) com rótulo textual + ícone sem dependência exclusiva de cor (WCAG 1.4.1) e resumo por categoria com percentual textual (`RF-05`, `RNF-04`, `CA-09`) | `DashboardPage.test.tsx` (7), `CategorySummaryList.test.tsx` (3) | Valida rótulos `"Saldo do mês"`, `"Receitas"` (`+ R$ ...` + ícone `ArrowDown`), `"Despesas"` (`- R$ ...` + ícone `ArrowUp`), saldo negativo explícito (`-R$ ...`), mês somente com receita exibindo `"Nenhuma despesa registrada neste mês."`, todos os `iconKey` + fallback com `aria-hidden="true"`, percentuais textuais `(42,74%)` e `role="progressbar"` com `aria-label`, `aria-valuemin="0"`, `aria-valuemax="100"` e `aria-valuenow`. | **PASS** |
+| CTA em destaque `"Adicionar despesa"` com alvo de toque `>= 48x48 dp` (`RNF-04`, `RNF-05`, `CA-09`) | `DashboardPage.test.tsx` (7) | Verifica classe `min-h-12` (`48dp`) e disparo do callback `onAddExpense` tanto no estado `success` quanto no estado `empty`. | **PASS** |
+| 4 estados obrigatórios (`loading` com `aria-busy="true"`, `empty`, `error` + `"Tentar novamente"`, `success`) e ressalva `M-01` de `docs/REVIEW.md` (`RF-05`, `RNF-04`) | `useDashboardSummary.test.ts` (6), `DashboardPage.test.tsx` (7) | Valida skeleton `aria-busy="true"`, estado vazio, estado de erro com recuperação via `"Tentar novamente"`, transição imediata para `loading` (`summary: null`) na troca de `month`, descarte de respostas e erros tardios fora de ordem (`M-01`) e cancelamento via `AbortController` na troca de mês e unmount. | **PASS** |
+| Zero violações `vitest-axe`, segurança estática e regressão `T-09`/`T-10` preservada (`CA-09`, `RNF-10`) | 16 arquivos de teste (115 testes: 35 em `T-11` + 80 de `T-09`/`T-10`) + varredura estática | Zero violações `vitest-axe` em todos os estados (`loading`, `success`, saldo negativo, somente receita, `empty`, `error`, `CategorySummaryList` populado/vazio/todos ícones); zero ocorrências de `any`, `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `@ts-ignore`, `localStorage`, `parseFloat` ou `Number(` em produção. | **PASS** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em arquivos de teste do frontend)
+
+1. **`frontend/src/shared/formatters/currency.test.ts` (ampliação de fronteiras, 8 testes):**
+   - Adicionadas fronteiras de arredondamento negativo (`-0.0049` -> `R$ 0,00`, `-0.0051` -> `-R$ 0,01`), sinal `+` com espaços (`"  +12.5  "`), rejeição de notação científica (`"1e5"`), `"NaN"`, `"10."`, `".50"`, percentuais negativos e `HALF_EVEN`, e fallback de `formatMonthLabelPtBr` para meses inválidos.
+2. **`frontend/src/features/dashboard/model/dashboardSchemas.test.ts` (+1 teste + ampliação de fronteiras, total 7):**
+   - Adicionadas validações de fronteira para 4 vs 5 casas decimais, `categoryId` não-UUID, `categoryName` vazio, `totalExpense`/`percentage` negativos, meses inválidos (`2026-00`, `2026-4`), `isDashboardEmpty` em mês somente com receita, e fronteiras `.49`/`.50`/negativo/inválido em `parsePercentageProgressValue`.
+3. **`frontend/src/features/dashboard/api/dashboardApi.test.ts` (ampliação de asserções, 4 testes):**
+   - Adicionadas asserções explícitas de `Authorization: Bearer ...`, `X-Requested-With: finora-web`, repasse de `AbortSignal` e bateria de formatos de mês inválidos rejeitados antes da chamada HTTP.
+4. **`frontend/src/features/dashboard/hooks/useDashboardSummary.test.ts` (+2 testes, total 6):**
+   - Adicionado teste de descarte de erro tardio fora de ordem de mês anterior (`M-01`).
+   - Adicionado teste de abort de requisições em voo via `AbortController` na troca de mês e no unmount sem transicionar para estado `error`.
+5. **`frontend/src/features/dashboard/components/CategorySummaryList.test.tsx` (+1 teste, total 3):**
+   - Adicionado teste cobrindo todos os `iconKey` restantes (`home`, `heart-pulse`, `film`, `book-open`, `wallet`) + ícone fallback desconhecido, `aria-label`/`aria-valuemin`/`aria-valuemax` dos `progressbar` e `vitest-axe`.
+6. **`frontend/src/features/dashboard/components/DashboardPage.test.tsx` (+2 testes + ampliação, total 7):**
+   - Adicionado teste de mês somente com receita (exibe métricas + mensagem vazia em `CategorySummaryList`, sem acionar estado vazio global) + `vitest-axe`.
+   - Adicionado teste de repasse explícito da prop `month` para `dashboardApi.getSummary`.
+   - Ampliados testes de saldo negativo (`vitest-axe` + sinais `+`/`-`) e estado vazio (`min-h-12` e clique no CTA `"Adicionar despesa"`).
+
+### 4. Checklist de Saída do `qa-engineer` (`T-11`)
+
+- [x] Escrita restrita exclusivamente a arquivos de teste (`*.test.ts`/`*.test.tsx`) e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% do DoD da `T-11`, `CA-09` e ressalva `M-01` de `docs/REVIEW.md` cobertos por testes automatizados.
+- [x] Suíte completa validada (`typecheck`, `lint`, `vitest` + `vitest-axe`, `vite build`) com **0 falhas e 0 ignorados**.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-10`) preservado integralmente.
+
+Status: APROVADO
