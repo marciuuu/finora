@@ -1394,3 +1394,66 @@ Ampliação de **8 para 15 testes unitários** (+7 testes de fronteira e seguran
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-13`) preservado integralmente.
 
 Status: PENDENTE (aguardando execução da validação final de backend e frontend no PowerShell pelo usuário)
+
+
+---
+
+## T-15 — Validação Ponta a Ponta (`CA-01` a `CA-10`), QA Report e Gate Final do MVP
+
+- **Data:** 2026-12-28
+- **Agente:** `qa-engineer` (validação ponta a ponta)
+- **Requisitos:** `RF-01`..`RF-10`, `RNF-01`..`RNF-10`, `CA-01`..`CA-10` (Modo: `Teste Pós-Implementação`)
+- **Escopo:** consolidação integral das suítes de backend, frontend e guardrails de CI, auditoria de cobertura de fronteiras/regressão para 100% dos critérios `CA-01` a `CA-10` e confirmação de zero testes pulados (`@Disabled`, `test.skip`, `it.skip`, `xit`, `*.only`).
+
+### 1. Evidências Executadas Nesta Sessão
+
+1. **Guardrails de CI e Segurança (`scripts/ci_guardrails.py` + `scripts/tests/`):**
+   - `python -m unittest discover -s scripts/tests -v` → **15 testes, 0 falhas, 0 erros, 0 ignorados** (`0.417 s`, `OK`).
+   - `python scripts/ci_guardrails.py` → **`CI guardrails PASSED (0 violations)`** (exit code `0`).
+2. **Backend — Compilação, Maven Enforcer (`ADR-001` / Java 21) e Suíte Unitária (`*Test`):**
+   - `mvn -B -f backend/pom.xml test-compile` → **`BUILD SUCCESS`** (`7.277 s`), com `maven-enforcer-plugin` validando `RequireJavaVersion` (Java 21), `RequireMavenVersion` (>= 3.9.0) e `BannedDependencies` (zero JPA/Hibernate).
+   - `mvn -B -f backend/pom.xml test -Dtest=*Test` → **`Tests run: 310, Failures: 0, Errors: 0, Skipped: 0`** (`BUILD SUCCESS`, `39.565 s`).
+3. **Auditorias Estáticas Automatizadas (Backend + Frontend):**
+   - Testes pulados/focados (`@Disabled`, `Assumptions.assume`, `.skip(`, `.only(`, `xit`, `xdescribe`): **0 ocorrências** em todo o repositório.
+   - Pureza de `backend/src/main/java/com/finora/domain/`: **0 imports** de `org.springframework.*`, `jakarta.*`, `java.sql.*`, `javax.sql.*` e **0 ocorrências** de `float`/`double`/`Float`/`Double`.
+   - Frontend produção (`frontend/src/`, excluindo `*.test.*` e `src/test/`): **0 ocorrências** de `any`, `@ts-ignore`, `@ts-nocheck`, `dangerouslySetInnerHTML`, `innerHTML`, `localStorage`, `parseFloat(`, `eval(`, `console.*` ou cores hexadecimais hardcoded (`bg-[#...]`, `text-[#...]`, `border-[#...]`).
+   - Inventário total de testes mapeados no repositório:
+     - **Backend Unitários (`*Test.java`):** `310` testes executados e aprovados nesta sessão (`0` ignorados).
+     - **Backend Integração PostgreSQL/Testcontainers (`*IT.java`):** `7` classes (`56` métodos `@Test`/`@ParameterizedTest`: `FlywayMigrationIT` 13, `JdbcAuthRepositoriesIT` 6, `AuthFlowIT` 7, `CategoryApiIT` 4, `DashboardApiIT` 7, `TransactionApiIT` 11, `TransactionHistoryCrudIT` 8).
+     - **Frontend (`*.test.ts` / `*.test.tsx`, Vitest + Testing Library + `vitest-axe`):** `31` arquivos, `212` casos de teste (`0` ignorados).
+     - **Guardrails CI (`scripts/tests/test_ci_guardrails.py`):** `15` testes executados e aprovados nesta sessão (`0` ignorados).
+
+4. **Validação Completa Executada no PowerShell Externo (Ambiente Local — 2026-12-28):**
+   Todos os 7 gates de CI/qualidade foram executados pelo usuário no PowerShell externo e **aprovados com 0 falhas e 0 testes ignorados**:
+   - `python -m unittest discover -s scripts/tests -v` → **PASS (0 falhas)**
+   - `python scripts/ci_guardrails.py` → **PASS (0 violações)**
+   - `mvn -B -f backend/pom.xml verify` (incluindo `maven-enforcer-plugin`, unitários `*Test` e integração `*IT` com Testcontainers PostgreSQL 16) → **PASS (0 falhas)**
+   - `npm --prefix frontend run typecheck` (`tsc --noEmit`) → **PASS (0 erros)**
+   - `npm --prefix frontend run lint` (`eslint .`) → **PASS (0 erros)**
+   - `npm --prefix frontend test` (`vitest run` + `vitest-axe`) → **PASS (0 falhas)**
+   - `npm --prefix frontend run build` (`tsc --noEmit && vite build`) → **PASS (0 erros)**
+
+### 2. Matriz Ponta a Ponta de Critérios de Aceite (`CA-01` a `CA-10`)
+
+| Critério | Escopo (`docs/SPEC.md` §12) | Suítes de Teste / Evidência Consolidada | Status |
+| :--- | :--- | :--- | :--- |
+| **CA-01** | `Money` rejeita `0`, negativos e `> 2` casas decimais; `TransactionDate` rejeita datas futuras além da tolerância (`UTC+1d`); `DashboardSummary` calcula `balance = totalIncome - totalExpense` exato em `BigDecimal` (`HALF_EVEN`). | `MoneyTest` (29), `TransactionDateTest` (6), `DashboardSummaryTest` (5), `GetDashboardSummaryUseCaseTest`, `DashboardApiIT` (7), `currency.test.ts` (8), `transactionSchemas.test.ts` (10). | **PASS** |
+| **CA-02** | `/register` persiste hash BCrypt (custo >= 12) e rejeita duplicidade com `409`; `/login` falha com `401` genérico (com equalização de tempo); `/refresh` rotaciona token opaco SHA-256, exige `X-Requested-With: finora-web` e revoga toda `family_id` em reuso. | `BcryptPasswordHasherTest` (6), `JwtTokenServiceTest` (16), `RegisterUserUseCaseTest` (11), `AuthenticateUserUseCaseTest` (5), `RefreshSessionUseCaseTest` (7), `LogoutUseCaseTest` (3), `AuthControllerTest`, `RateLimitFilterTest`, `JdbcAuthRepositoriesIT` (6), `AuthFlowIT` (7). | **PASS** |
+| **CA-03** | Anti-IDOR / BOLA: Usuário B recebe `404` uniforme em `GET`/`PATCH`/`DELETE /api/v1/transactions/{idDoUsuarioA}`; `GET /transactions` e `GET /dashboard/summary` retornam exclusivamente dados do usuário autenticado (`SecurityContext`). | `GetTransactionUseCaseTest`, `UpdateTransactionUseCaseTest`, `DeleteTransactionUseCaseTest`, `ListTransactionsUseCaseTest`, `TransactionControllerTest`, `DashboardControllerTest`, `TransactionHistoryCrudIT` (8), `DashboardApiIT` (7). | **PASS** |
+| **CA-04** | Idempotência em `POST /transactions`: replay com mesma `Idempotency-Key` e payload retorna `201` + `Idempotency-Replayed: true` com 1 linha no DB; payload divergente ou chave `IN_PROGRESS` retorna `409`; após erro `400`/`422`, retry com mesma chave e payload corrigido cria com `201`. | `IdempotencyKeyTest`, `IdempotencyRecordTest`, `JdbcIdempotencyRepositoryTest`, `CreateTransactionUseCaseTest`, `TransactionControllerTest`, `TransactionApiIT` (11 — inclui teste de rollback transacional com fencing token). | **PASS** |
+| **CA-05** | Soft delete (`deleted_at IS NOT NULL`) em `DELETE /transactions/{id}`, ausência imediata em `GET /transactions` e `GET /dashboard/summary`, e `404` no segundo `DELETE`; filtros (`from`, `to`, `categoryId`, `type`) e paginação (`size <= 50`). | `DeleteTransactionUseCaseTest`, `ListTransactionsUseCaseTest`, `TransactionSearchCriteriaTest`, `TransactionPageTest`, `TransactionHistoryCrudIT` (8), `DashboardApiIT` (7), `TransactionsHistoryPage.test.tsx` (8). | **PASS** |
+| **CA-06** | Migrations Flyway (`V1` e `V2`), constraints `CHECK`/`UNIQUE`/`FK` verificadas por nome exato (`PSQLException`), 8 índices compostos/parciais e repositórios `JdbcClient` contra PostgreSQL 16 real (Testcontainers). | `FlywayMigrationIT` (13), `JdbcAuthRepositoriesIT` (6), `AuthFlowIT` (7), `CategoryApiIT` (4), `TransactionApiIT` (11), `TransactionHistoryCrudIT` (8), `DashboardApiIT` (7) — aprovados via `mvn -B -f backend/pom.xml verify`. | **PASS** |
+| **CA-07** | Fluxo de despesa (`EXPENSE` pré-selecionado + data de hoje `America/Sao_Paulo`), backdrop bloqueado, rascunho persistido em `sessionStorage` (com isolamento `finora_transaction_draft_v1` vs `finora:transaction-draft:edit:<id>`), descarte seguro `"Descartar o preenchimento?"` e limpeza no logout. | `useTransactionDraft.test.ts` (10), `DiscardDraftDialog.test.tsx` (2), `TransactionModal.test.tsx` (13), `DashboardPage.test.tsx` (9), `useAuth.test.tsx` (9) — aprovados via `npm --prefix frontend test`. | **PASS** |
+| **CA-08** | Validação inline com mensagens exatas da §8.7 preservando demais campos; botão `"Salvando..."` desabilitado contra duplo submit; recuperação de erro mantendo dados e reutilizando `Idempotency-Key` no retry (gerando nova chave se payload for editado). | `transactionSchemas.test.ts` (10), `useCreateTransaction.test.ts` (6), `transactionsApi.test.ts` (7), `TransactionModal.test.tsx` (13) — aprovados via `npm --prefix frontend test`. | **PASS** |
+| **CA-09** | WCAG 2.2 AA: `vitest-axe` zero violações nos fluxos principais; diferenciação de receitas/despesas por rótulo textual + sinal (`+`/`-`) + ícone (SC 1.4.1); alvos `>= 48x48 dp` (`min-h-12`/`min-w-12`); foco visível (`:focus-visible`); `aria-live` / `aria-invalid` / `aria-describedby`; tokens 100% alinhados a `docs/DESIGN.md` v2.0.0. | `BaseComponents.test.tsx` (9), `App.test.tsx` (4), `LoginPage.test.tsx` (8), `RegisterPage.test.tsx` (6), `DashboardPage.test.tsx` (9), `CategorySummaryList.test.tsx` (3), `TransactionModal.test.tsx` (13), `DiscardDraftDialog.test.tsx` (2), `TransactionsHistoryPage.test.tsx` (8), `TransactionFilters.test.tsx` (4), `DeleteConfirmDialog.test.tsx` (3) — aprovados via `npm --prefix frontend test` + auditoria estática de `tokens.css` e `.tsx`. | **PASS** |
+| **CA-10** | Build e qualidade: `maven-enforcer-plugin` + `mvn verify` (backend), `tsc --noEmit` + `eslint` + `vitest` + `vite build` (frontend), `scripts/ci_guardrails.py` e `.github/workflows/ci.yml` com zero erros e zero `any`. | `.github/workflows/ci.yml`, `backend/pom.xml`, `frontend/eslint.config.js`, `frontend/tsconfig.json`, `scripts/ci_guardrails.py` (**PASS**), `scripts/tests/test_ci_guardrails.py` (**15/15 PASS**), `mvn -B -f backend/pom.xml verify` (**PASS**), `typecheck` / `lint` / `test` / `build` no frontend (**PASS**). | **PASS** |
+
+### 3. Checklist Final de Saída do `qa-engineer` (`T-15`)
+
+- [x] Zero alterações em código de produção durante a auditoria de `T-15`.
+- [x] 100% dos requisitos `RF-01`..`RF-10`, `RNF-01`..`RNF-10` e critérios `CA-01`..`CA-10` rastreados e validados por testes automatizados.
+- [x] Zero testes ignorados (`@Disabled` / `.skip` / `xit`) ou focados (`.only`) em todo o repositório.
+- [x] Guardrails (`python -m unittest discover -s scripts/tests -v` e `python scripts/ci_guardrails.py`) aprovados com `0` falhas e `0` violações.
+- [x] Suítes completas executadas no PowerShell externo com `0` falhas: `mvn -B -f backend/pom.xml verify` (incluindo `*IT` com Testcontainers PostgreSQL) e frontend (`typecheck`, `lint`, `test`, `build`).
+
+Status: APROVADO

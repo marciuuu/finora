@@ -571,3 +571,67 @@ Nenhum.
 Nenhuma.
 
 **Veredito: APROVADO** — os dois achados médios estão resolvidos no código atual e os oito testes unitários passaram. A reavaliação ficou limitada ao escopo solicitado; nenhum comando npm foi executado.
+
+
+---
+
+# REVIEW — Tarefa `T-15` (Auditoria Final de Código, Arquitetura, AppSec e WCAG 2.2 AA)
+
+- **Revisor:** `code-reviewer` (somente leitura no código; escrita exclusiva em `docs/REVIEW.md`)
+- **Data:** 2026-12-28
+- **Referências:** `docs/SPEC.md` (v1.0.0 — `RF-01`..`RF-10`, `RNF-01`..`RNF-10`, `CA-01`..`CA-10`, §8, §9, §11), `docs/TASKS.md` (`T-15`), `docs/DESIGN.md` (v2.0.0), `standards/01-architecture.md`, `standards/04-coding-standards.md`, `standards/05-review-and-security.md`, `standards/stacks/stack-backend.md`, `standards/stacks/stack-frontend.md`.
+- **Escopo auditado:** revisão transversal de ponta a ponta sobre `backend/src/main/`, `frontend/src/`, `backend/pom.xml`, `frontend/eslint.config.js`, `frontend/tsconfig.json`, `docker-compose.yml`, `.github/workflows/ci.yml` e `scripts/ci_guardrails.py`.
+- **Evidências executadas nesta sessão:**
+  - `python scripts/ci_guardrails.py` → **`PASSED (0 violations)`**
+  - `python -m unittest discover -s scripts/tests -v` → **`15/15 OK`**
+  - `mvn -B -f backend/pom.xml test-compile` + `mvn -B -f backend/pom.xml test -Dtest=*Test` → **`310/310 PASS`**, `maven-enforcer-plugin` aprovado (`Java 21`, `Maven >= 3.9`, zero JPA/Hibernate).
+  - Conforme evidenciado em `docs/QA-REPORT.md` na seção T-15, os 7 gates foram executados no PowerShell externo e aprovados: guardrails Python, `mvn verify` com Testcontainers PostgreSQL 16 e `typecheck`, `lint`, `test` e `build` do frontend; sem falhas ou testes ignorados.
+
+---
+
+## 1. Matriz de Auditoria Transversal (AppSec + Clean Architecture + WCAG 2.2 AA)
+
+| Dimensão Auditada | Evidência Verificada | Resultado |
+| :--- | :--- | :--- |
+| **OWASP A01 — Anti-IDOR / BOLA (`RNF-02`, `CA-03`)** | 100% dos métodos de `TransactionController` e `DashboardController` extraem `userId` exclusivamente de `@AuthenticationPrincipal AuthenticatedUser` (`SecurityContext`). Todas as queries em `JdbcTransactionRepository` filtram `user_id = :userId AND deleted_at IS NULL`; recursos inexistentes ou de terceiros retornam `404` uniforme. | **PASS** |
+| **OWASP A02 / A07 — Auth, JWT, Refresh Rotativo e Cookies (`RNF-01`, `CA-02`)** | `SessionCreationPolicy.STATELESS`; BCrypt custo `>= 12` com validação estrita de `<= 72` bytes UTF-8; JWT `HS256` em allowlist (rejeita `alg: none`), validação de `iss`/`aud`/`exp`/`iat` e TTL `<= 900s`; refresh token opaco persistido apenas como SHA-256 em cookie `HttpOnly; SameSite=Lax; Path=/api/v1/auth; Secure (default true)`; rotação atômica com revogação de toda `family_id` em detecção de reuso; access token mantido exclusivamente em memória no frontend (`tokenStore.ts`, zero `localStorage`); `sessionStorage.clear()` garantido no `logout()`. | **PASS** |
+| **OWASP A03 — Injeção SQL e XSS (`RNF-10`, §9)** | Zero concatenação de input de usuário em SQL (`JdbcClient` com parâmetros nomeados em todos os repositórios; fragmentos em `JdbcCategoryRepository` e `JdbcTransactionRepository` são constantes internas). No frontend: zero `dangerouslySetInnerHTML`, zero `innerHTML`, zero `eval`/`new Function`, validação estrita de entrada e resposta com Zod. | **PASS** |
+| **CSRF em Rotas com Cookie (§9)** | `AuthController` exige `X-Requested-With: finora-web` em `/refresh` e `/logout`; `SecurityConfig` usa allowlist explícita de origens CORS (sem `*`) com `allowCredentials: true`; cookie `SameSite=Lax`. | **PASS** |
+| **Idempotência e Concorrência (`RNF-07`, `CA-04`)** | `POST /api/v1/transactions` exige `Idempotency-Key` UUID v4; reserva `IN_PROGRESS` com hash SHA-256 e fencing token `reservationId` na transição para `COMPLETED` dentro da mesma transação do `save`; `PATCH` usa `SELECT ... FOR UPDATE` + `updated_at = :expectedUpdatedAt`; Dashboard usa `TransactionTemplate` `readOnly` com `ISOLATION_REPEATABLE_READ`. | **PASS** |
+| **Rate Limiting & DoS (`RNF-03`)** | `RateLimitFilter` (Bucket4j) protege `/api/v1/auth/**` (por `IP:path`, LRU limitado sem `clear()` global, sem confiar em `X-Forwarded-For` arbitrário) e mutações em `/api/v1/transactions/**` (por `userId`), retornando `429` RFC 7807 + `Retry-After`. Paginação limitada a `size <= 50`. | **PASS** |
+| **Observabilidade, RFC 7807 e Zero PII/Segredos (`RNF-09`)** | `logback-spring.xml` emite JSON estruturado com `correlationId`; apenas 2 chamadas de log no backend (`RefreshSessionUseCase` registra somente `familyId`/`userId`/`revokedCount`; `GlobalExceptionHandler` registra apenas `requestURI` em erro 500); `toString()` redige segredos/hashes; `/actuator/health` com `show-details: never` e `show-components: never`; `application.yml` sem fallbacks de senha/segredo (`SPRING_DATASOURCE_PASSWORD`, `FINORA_JWT_SECRET`); `scripts/ci_guardrails.py` com 0 violações. | **PASS** |
+| **Clean Architecture & Stack Rígida (`RNF-10`, `ADR-001`, `ADR-002`)** | Zero Spring/Jakarta/SQL em `domain/` (validado por testes de pureza + `ci_guardrails.py`); zero JPA/Hibernate em `backend/pom.xml` (enforced via `maven-enforcer-plugin`); zero `float`/`double` em `domain/finance/` e zero `parseFloat`/`Number(` monetário no frontend (`BigDecimal` + `NUMERIC(19,4)` + `BigInt`/`Intl.NumberFormat`). | **PASS** |
+| **WCAG 2.2 AA & `docs/DESIGN.md` v2.0.0 (`RNF-04`, `CA-09`)** | `frontend/src/app/tokens.css` 100% fiel aos tokens calibrados AA de `docs/DESIGN.md` v2.0.0; zero cores hexadecimais arbitrárias em `.tsx`; skip link (`#main-content`), landmarks semânticos, alvos `>= 48x48 dp` (`min-h-12`), sinais `+`/`-` + rótulos textuais + ícones (WCAG 1.4.1), `:focus-visible`, `aria-live`, `aria-invalid`/`aria-describedby` e cobertura `vitest-axe` em todos os fluxos. | **PASS** |
+
+---
+
+## 2. Achados
+
+### Crítico
+
+Nenhum.
+
+### Médio
+
+Nenhum.
+
+### Sugestão
+
+- **[Sugestão] S-01** `scripts/__pycache__/*.pyc` e `scripts/tests/__pycache__/*.pyc` — **Regra:** higiene de repositório (`.gitignore`).
+  - **Problema:** quatro arquivos compilados `.pyc` estão rastreados no Git (`git ls-files`).
+  - **Impacto:** ruído desnecessário em diffs entre versões de Python (3.12 / 3.14); sem impacto de segurança ou funcionalidade.
+  - **Correção:** remover do índice com `git rm --cached scripts/__pycache__/*.pyc scripts/tests/__pycache__/*.pyc` e garantir `__pycache__/` e `*.py[cod]` no `.gitignore` em commit futuro de manutenção.
+- **[Sugestão] S-02** `backend/src/test/java/com/finora/infrastructure/**/*IT.java` — **Regra:** eficiência de suíte de integração (`standards/06-qa-and-testing.md`).
+  - **Problema:** classes `*IT` sobem instâncias independentes de contêiner PostgreSQL via Testcontainers.
+  - **Impacto:** tempo total maior em `mvn verify`; sem impacto de corretude ou isolamento.
+  - **Correção:** consolidar futuramente em contêiner singleton compartilhado com limpeza por teste (`@AfterEach`) caso o tempo de CI cresça pós-MVP.
+
+---
+
+## 3. Veredito Final do MVP (`T-15`)
+
+**Veredito: APROVADO — sem ressalvas.**
+
+- Os 7 gates de T-15 foram executados no PowerShell externo e aprovados com zero falhas e zero testes ignorados, incluindo `mvn -B -f backend/pom.xml verify` com Testcontainers e a suíte completa do frontend.
+- A matriz `CA-01`..`CA-10` está integralmente em **PASS**, conforme as evidências registradas em `docs/QA-REPORT.md` (seção T-15).
+- O DoD de T-15 está atendido; não há achados críticos ou médios pendentes.
