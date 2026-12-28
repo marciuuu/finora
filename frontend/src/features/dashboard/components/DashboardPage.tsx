@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { AppLayout } from "../../../app/AppLayout";
 import { Alert, Button } from "../../../shared/components";
@@ -31,25 +31,39 @@ function DashboardSkeleton() {
     <div
       aria-busy="true"
       aria-label="Carregando painel financeiro"
-      className="space-y-4"
+      className="space-y-6"
     >
       <span className="sr-only">Carregando painel financeiro...</span>
-      <div className="h-32 animate-pulse rounded-xl bg-border-subtle" />
-      <div className="h-12 animate-pulse rounded-lg bg-border-subtle" />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="h-24 animate-pulse rounded-lg bg-border-subtle" />
-        <div className="h-24 animate-pulse rounded-lg bg-border-subtle" />
+      <div className="space-y-3 py-2">
+        <div className="h-4 w-28 animate-pulse rounded-full bg-border-subtle" />
+        <div className="h-10 w-52 animate-pulse rounded-lg bg-border-subtle" />
+        <div className="h-12 w-48 animate-pulse rounded-full bg-border-subtle" />
       </div>
-      <div className="h-28 animate-pulse rounded-lg bg-border-subtle" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="h-28 animate-pulse rounded-xl bg-border-subtle" />
+        <div className="h-28 animate-pulse rounded-xl bg-border-subtle" />
+      </div>
+      <div className="h-36 animate-pulse rounded-xl bg-border-subtle" />
     </div>
   );
 }
 
-function BalanceCard({ balance }: { balance: string }) {
+function BalanceHero({
+  balance,
+  action,
+}: {
+  balance: string;
+  action?: ReactNode;
+}) {
   return (
-    <div className="rounded-xl bg-primary p-5 text-text-on-primary space-y-1">
-      <p className="text-body-sm font-medium text-text-on-primary-muted">Saldo do mês</p>
-      <p className="text-display font-bold tabular-nums">{formatCurrencyBrl(balance)}</p>
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <p className="text-body-sm font-medium text-text-secondary">Saldo do mês</p>
+        <p className="text-display font-bold tracking-tight tabular-nums text-text-primary">
+          {formatCurrencyBrl(balance)}
+        </p>
+      </div>
+      {action && <div className="flex flex-wrap items-center gap-3">{action}</div>}
     </div>
   );
 }
@@ -62,27 +76,27 @@ function SummaryMetricCards({
   totalExpense: string;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <div className="rounded-lg border border-border-subtle bg-surface p-4 space-y-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-income">
-            <ArrowDown className="h-4 w-4" aria-hidden="true" />
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="rounded-xl border border-border-subtle bg-surface p-5 space-y-3">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-income">
+            <ArrowDown className="h-5 w-5" aria-hidden="true" />
           </span>
-          <span className="text-body-sm font-medium text-text-secondary">Receitas</span>
+          <span className="text-body-sm font-semibold text-text-secondary">Receitas</span>
         </div>
-        <p className="text-h2 font-bold tabular-nums text-income">
+        <p className="text-h1 font-bold tracking-tight tabular-nums text-income">
           {formatIncomeBrl(totalIncome)}
         </p>
       </div>
 
-      <div className="rounded-lg border border-border-subtle bg-surface p-4 space-y-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-danger text-expense">
-            <ArrowUp className="h-4 w-4" aria-hidden="true" />
+      <div className="rounded-xl border border-border-subtle bg-surface p-5 space-y-3">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-danger text-expense">
+            <ArrowUp className="h-5 w-5" aria-hidden="true" />
           </span>
-          <span className="text-body-sm font-medium text-text-secondary">Despesas</span>
+          <span className="text-body-sm font-semibold text-text-secondary">Despesas</span>
         </div>
-        <p className="text-h2 font-bold tabular-nums text-expense">
+        <p className="text-h1 font-bold tracking-tight tabular-nums text-expense">
           {formatExpenseBrl(totalExpense)}
         </p>
       </div>
@@ -90,9 +104,20 @@ function SummaryMetricCards({
   );
 }
 
-function AddExpenseCta({ onAddExpense }: { onAddExpense?: () => void }) {
+function AddExpenseCta({
+  onAddExpense,
+  compact = false,
+}: {
+  onAddExpense?: () => void;
+  compact?: boolean;
+}) {
   return (
-    <Button variant="primary" fullWidth onClick={onAddExpense}>
+    <Button
+      variant="primary"
+      fullWidth={!compact}
+      className={compact ? "w-full sm:w-auto" : undefined}
+      onClick={onAddExpense}
+    >
       <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
       <span>Adicionar despesa</span>
     </Button>
@@ -108,28 +133,30 @@ function DashboardContent({
 }) {
   if (isDashboardEmpty(summary)) {
     return (
-      <div className="space-y-4">
-        <BalanceCard balance={summary.balance} />
+      <div className="space-y-6">
+        <BalanceHero balance={summary.balance} />
         <div className="rounded-xl border border-border-subtle bg-surface p-6 text-center space-y-4">
           <p className="text-body text-text-secondary">
             Você ainda não registrou movimentações neste mês.
           </p>
-          <AddExpenseCta onAddExpense={onAddExpense} />
+          <div className="flex justify-center">
+            <AddExpenseCta onAddExpense={onAddExpense} compact />
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-4">
-        <BalanceCard balance={summary.balance} />
-        <AddExpenseCta onAddExpense={onAddExpense} />
-        <SummaryMetricCards
-          totalIncome={summary.totalIncome}
-          totalExpense={summary.totalExpense}
-        />
-      </div>
+    <div className="space-y-8">
+      <BalanceHero
+        balance={summary.balance}
+        action={<AddExpenseCta onAddExpense={onAddExpense} compact />}
+      />
+      <SummaryMetricCards
+        totalIncome={summary.totalIncome}
+        totalExpense={summary.totalExpense}
+      />
       <CategorySummaryList items={summary.expensesByCategory} />
     </div>
   );
@@ -170,12 +197,15 @@ export function DashboardPage({
       }}
     >
       <section aria-labelledby="dashboard-heading" className="space-y-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 id="dashboard-heading" className="text-h1 font-bold text-text-primary">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1
+            id="dashboard-heading"
+            className="text-h1 font-bold tracking-tight text-text-primary"
+          >
             Painel financeiro
           </h1>
           {summary && (
-            <p className="text-body-sm font-medium text-text-secondary">
+            <p className="inline-flex items-center rounded-full border border-border-subtle bg-surface px-3.5 py-1.5 text-body-sm font-medium text-text-secondary">
               {formatMonthLabelPtBr(summary.month)}
             </p>
           )}

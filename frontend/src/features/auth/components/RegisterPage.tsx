@@ -81,13 +81,13 @@ export function RegisterPage() {
       footer={
         <Link
           to="/login"
-          className="inline-flex min-h-12 items-center justify-center rounded-lg px-4 py-3 text-body-sm font-semibold text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          className="inline-flex min-h-12 items-center justify-center rounded-full px-5 py-3 text-body-sm font-semibold text-primary transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           Já tenho uma conta
         </Link>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
         <Input
           ref={nameRef}
           label="Nome completo"

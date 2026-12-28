@@ -46,7 +46,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={isDisabled}
       aria-busy={isLoading ? "true" : undefined}
       className={[
-        "inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-lg px-4 py-3 text-body font-semibold transition-colors",
+        "inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full px-6 py-3 text-body font-semibold transition-colors",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
         "scroll-mt-20 scroll-mb-24 cursor-pointer disabled:cursor-not-allowed",
         VARIANT_CLASSES[variant],

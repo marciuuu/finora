@@ -1,30 +1,47 @@
-# DESIGN — Finora (Sistema de Design, Tokens e Especificação UI/UX do MVP)
+# DESIGN — Finora (Sistema de Design, Tokens e Arquitetura Visual)
 
-> **Agente:** `ui-ux-designer` | **Versão:** 1.0.0 | **Status:** Aguardando aprovação  
-> **Fontes:** Protótipo Figma *Protótipo Aplicação Finora* (`fileKey: AcF7j2u5560hlFZE5RwIub`, frames `2:8770`, `2:8954`, `2:8539`, `21:2`, `21:15`, `71:112`), `docs/SPEC.md`, `docs/TASKS.md`, `standards/03-ui-ux-design.md`, `standards/stacks/stack-frontend.md`.
+> **Agente:** `ui-ux-designer` | **Versão:** 2.0.0 | **Status:** Aprovado para implementação MVP (pré-T-13)  
+> **Fontes:** Protótipo Figma *Protótipo Aplicação Finora* (`fileKey: AcF7j2u5560hlFZE5RwIub`), referências estruturais acopladas em [`docs/references/`](./references/) (Wise Web, Wise iOS, Copilot Web e Copilot Mobile), `docs/SPEC.md`, `docs/TASKS.md`, `standards/03-ui-ux-design.md`, `standards/stacks/stack-frontend.md`.
 
 ---
 
-## 1. Diretriz Visual e Alinhamento com o Escopo do MVP
+## 1. Diretriz Visual, Identidade e Alinhamento com o MVP
 
-O protótipo do **Finora** no Figma adota uma estética **mobile-first (`390px`), limpa e de baixa carga cognitiva**, baseada em fundo verde-menta muito suave (`#F7FCFA`), cartões brancos planos (`#FFFFFF`), tipografia **Inter** em verde-floresta profundo (`#203C38`) e verde-esmeralda institucional (`#087D68` / `#176B5A`) para foco na ação primária.
+O **Finora** combina a **identidade cromática própria em teal/verde-menta** (estritamente conforme **WCAG 2.2 AA**) com uma **arquitetura de telas limpa, respirável e de baixa carga cognitiva**, inspirada estruturalmente nas referências de produto acopladas em `docs/references/`:
 
-### 1.1 Recorte Figma -> MVP (`docs/SPEC.md`)
-O protótipo completo no Figma contém telas de ciclos futuros que pertencem explicitamente a **`Won't Have`** no MVP (`Orçamento mensal`, `Metas`, `Planejamento`, `Receitas e despesas fixas`, `Conectar contas / Open Finance / Nubank` e `Perfil e configurações`).  
-Em `T-09` a `T-13`, o `developer` deve implementar **exclusivamente as 4 telas/fluxos do MVP** mantendo a identidade visual exata do protótipo:
-- **Navegação principal mobile-first:** barra inferior fixa com 2 destinos ativos (`Início` e `Movimentações`) + botão acessível `Sair` no cabeçalho superior (zero abas mortas ou placeholders de features futuras).
-- **Desktop (`>= 768px`):** container centralizado (`max-w-3xl` / `768px`) com navegação superior equivalente, mantendo os mesmos tokens, hierarquia e alvos de toque.
+- **Identidade preservada (inegociável):** Fundo suave `#F7FCFA` (app autenticado) e canvas branco limpo `#FFFFFF` (autenticação), superfícies brancas `#FFFFFF` com bordas sutis `#DDEEE8`, tipografia **Inter** em verde-floresta profundo `#203C38` e verde-esmeralda institucional `#087D68` / `#176B5A` para foco na ação primária.
+- **O que absorvemos das referências (somente estrutura):** Layout com sidebar fixa à esquerda no desktop, navegação em pílulas suaves (`rounded-full`), hierarquia tipográfica aberta para o saldo (sem bloco colorido gigante), ações rápidas em botões pill compactos, formulários estreitos minimalistas em canvas branco e cards brancos de borda sutil com ícones circulares e badges de categoria.
+- **O que NÃO absorvemos:** **NUNCA** adotar o verde-limão de baixo contraste do Wise nem o azul do Copilot como cor primária; **NUNCA** importar features fora de `docs/SPEC.md` (login social, verificação de e-mail, Open Finance, orçamento, metas ou multi-moeda).
 
-### 1.2 Auditoria de Contraste Aplicada aos Tokens do Figma
-Durante a extração direta via Figma MCP, três cores do protótipo apresentaram contraste abaixo de `4.5:1` sobre branco e foram ajustadas **preservando exatamente o mesmo matiz** para conformidade estrita com **WCAG 2.2 AA**:
+### 1.1 Mapa de Referências Acopladas (`docs/references/`) — MVP vs. V2
 
-| Uso no Protótipo Figma | Hex Original (Figma) | Contraste Original | Token Fechado (AA) | Contraste Verificado |
+| Referência Acoplada | Uso Estrutural no Finora | Escopo |
+| :--- | :--- | :--- |
+| [`wise-web-home.png`](./references/wise-web-home.png) | Sidebar fixa à esquerda no desktop com links em pílula suave, área de usuário discreta no topo direito, saldo em tipografia aberta no canvas + ações rápidas em pílulas compactas e grade limpa de cards. | **MVP (agora)** |
+| [`wise-web-create-account.png`](./references/wise-web-create-account.png) | Canvas branco minimalista em `/login` e `/register`, marca no topo, formulário estreito centralizado, inputs arredondados com borda limpa e CTA principal em pílula de largura total. | **MVP (agora)** |
+| [`copilot-mobile-home.png`](./references/copilot-mobile-home.png) | Navegação mobile em pílulas claras, cards brancos com borda sutil, itens de gastos/transações com ícone circular à esquerda, badge/pill de categoria e valor monetário alinhado à direita. | **MVP (agora + T-13)** |
+| [`copilot-web-landing.png`](./references/copilot-web-landing.png) e [`copilot-mobile-welcome.png`](./references/copilot-mobile-welcome.png) | Landing page pública (`/welcome`) com proposta de valor de alto impacto e entrada para login/cadastro. | **V2 (futuro)** |
+| [`wise-ios-onboarding.png`](./references/wise-ios-onboarding.png) | Carrossel de onboarding apresentando recursos do app antes do cadastro. | **V2 (futuro)** |
+| [`wise-web-options.png`](./references/wise-web-options.png) | Seleção de perfil/modalidade em cards lado a lado durante onboarding guiado. | **V2 (futuro)** |
+| [`wise-success-confirmation.png`](./references/wise-success-confirmation.png) | Telas fullscreen de confirmação de sucesso para marcos de conta/fluxo. | **V2 (futuro)** |
+
+### 1.2 Recorte Estrito ao Escopo MVP (`docs/SPEC.md`)
+Em `T-09` a `T-13`, o frontend implementa **exclusivamente as 4 telas/fluxos do MVP**:
+1. **Autenticação (`/login` e `/register`)** — sem login social e sem verificação de e-mail.
+2. **Painel Financeiro Mensal (`/`)** — saldo do mês, CTA `"Adicionar despesa"`, resumo de Receitas/Despesas e Gastos por categoria.
+3. **Modal de Registrar/Editar Transação** — preservação de rascunho em `sessionStorage`, `Idempotency-Key` e cancelamento seguro.
+4. **Histórico de Movimentações (`/transactions` — T-13)** — busca/filtros, listagem agrupada por data, edição e exclusão com confirmação.
+
+### 1.3 Auditoria de Contraste Aplicada aos Tokens
+Três cores originais do Figma apresentaram contraste abaixo de `4.5:1` sobre branco e foram calibradas **preservando exatamente o mesmo matiz** para conformidade estrita com **WCAG 2.2 AA**:
+
+| Uso | Hex Original | Contraste Original | Token Fechado (AA) | Contraste Verificado |
 | :--- | :--- | :--- | :--- | :--- |
-| Texto secundário / rótulos | `#72837E` / `#8A9D99` | `3.99:1` / `2.85:1` (Falha AA texto) | `#4A635D` (`--color-text-secondary`) | **`6.49:1`** sobre `#FFFFFF` / **`6.28:1`** sobre `#F7FCFA` |
-| Valor de despesa | `#F57579` | `2.73:1` (Falha AA texto) | `#B54747` *(já usado na tela `71:112` do Figma)* | **`5.31:1`** sobre `#FFFFFF` / **`4.78:1`** sobre `#FFF0EB` |
-| Valor de receita | `#28B18B` | `< 3.5:1` (Falha AA texto) | `#087D68` *(cor primária do próprio Figma)* | **`5.07:1`** sobre `#FFFFFF` / **`4.56:1`** sobre `#E5F7F0` |
+| Texto secundário / rótulos | `#72837E` / `#8A9D99` | `3.99:1` / `2.85:1` (Falha AA) | `#4A635D` (`--color-text-secondary`) | **`6.49:1`** sobre `#FFFFFF` / **`6.28:1`** sobre `#F7FCFA` |
+| Valor de despesa | `#F57579` | `2.73:1` (Falha AA) | `#B54747` (`--color-expense`) | **`5.31:1`** sobre `#FFFFFF` / **`4.78:1`** sobre `#FFF0EB` |
+| Valor de receita | `#28B18B` | `< 3.5:1` (Falha AA) | `#087D68` (`--color-income`) | **`5.07:1`** sobre `#FFFFFF` / **`4.56:1`** sobre `#E5F7F0` |
 
-> `#72837E` (do Figma) permanece válido e utilizado como `--color-border-control` para bordas de inputs e controles interativos (`3.99:1` sobre `#FFFFFF` >= `3:1` exigido pela SC 1.4.11).
+> `#72837E` permanece válido como `--color-border-control` para bordas de inputs e controles interativos (`3.99:1` sobre `#FFFFFF` >= `3:1` exigido pela SC 1.4.11).
 
 ---
 
@@ -38,67 +55,73 @@ Durante a extração direta via Figma MCP, três cores do protótipo apresentara
 
 @theme {
   /* === PALETA DE SUPERFÍCIES === */
-  --color-bg: #f7fcfa;              /* Canvas da aplicação (Figma Dashboard/Histórico) */
-  --color-surface: #ffffff;         /* Cards, modais, inputs */
-  --color-surface-subtle: #e5f7f0;  /* Pílulas inativas, chips positivos, fundo de ícone receita */
+  --color-bg: #f7fcfa;              /* Canvas principal da aplicação autenticada */
+  --color-surface: #ffffff;         /* Sidebar, cards, modais, inputs e canvas de Auth */
+  --color-surface-subtle: #e5f7f0;  /* Pílulas ativas/suaves, badges positivos, fundo ícone receita */
   --color-surface-danger: #fff0eb;  /* Fundo de ícone despesa, banners de erro */
   --color-surface-warning: #fff4e0; /* Banners de aviso / confirmação de descarte */
 
   /* === PALETA DE TEXTO === */
-  --color-text-primary: #203c38;    /* Títulos, valores e corpo principal (Figma) */
-  --color-text-secondary: #4a635d;  /* Rótulos, datas, subtítulos (ajustado AA) */
-  --color-text-on-primary: #ffffff; /* Texto sobre botões/card primário */
-  --color-text-on-primary-muted: #e5f7f0; /* Rótulo secundário sobre card de saldo */
+  --color-text-primary: #203c38;    /* Títulos, saldo principal, valores e corpo */
+  --color-text-secondary: #4a635d;  /* Rótulos, datas, subtítulos (AA >= 6.2:1) */
+  --color-text-on-primary: #ffffff; /* Texto sobre botões/pílulas primárias */
+  --color-text-on-primary-muted: #e5f7f0; /* Rótulo secundário sobre superfícies primárias */
 
   /* === COR PRIMÁRIA (MARCA FINORA) === */
-  --color-primary: #087d68;         /* Card de saldo, pílula ativa, link/ícone ativo (Figma) */
-  --color-primary-strong: #176b5a;  /* Botão CTA primário default (Figma Auth/Forms) */
+  --color-primary: #087d68;         /* Marca, link/ícone ativo, barra de progresso */
+  --color-primary-strong: #176b5a;  /* Botão CTA primário default */
   --color-primary-hover: #115245;   /* Hover/Active do CTA primário */
 
   /* === ESTADOS SEMÂNTICOS (SEMPRE COM ÍCONE + TEXTO) === */
-  --color-income: #087d68;          /* Receitas e sucesso (Figma) */
-  --color-expense: #b54747;         /* Despesas e erro de validação/rede (Figma 71:112) */
+  --color-income: #087d68;          /* Receitas e sucesso */
+  --color-expense: #b54747;         /* Despesas e erro de validação/rede */
   --color-expense-strong: #992e33;  /* Hover de botão destrutivo (Excluir) */
   --color-warning: #8a4b00;         /* Avisos e descarte de rascunho */
 
   /* === BORDAS E FOCO === */
-  --color-border-subtle: #ddeee8;   /* Divisores e bordas decorativas de cards (Figma) */
-  --color-border-control: #72837e;  /* Borda de inputs/selects/checkbox (>= 3:1 SC 1.4.11) */
+  --color-border-subtle: #ddeee8;   /* Divisores, sidebar e bordas sutis de cards */
+  --color-border-control: #72837e;  /* Borda de inputs/selects/botões secundários (>= 3:1 SC 1.4.11) */
   --color-focus-ring: #176b5a;      /* Outline :focus-visible (>= 3:1) */
   --color-backdrop: rgba(21, 63, 53, 0.56); /* Overlay de modais/diálogos */
 
   /* === TIPOGRAFIA (INTER) === */
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  --text-display: 1.75rem;          /* 28px / line-height 1.2 — Saldo principal */
+  --text-display: 2.25rem;          /* 36px / line-height 1.15 — Saldo principal em destaque aberto */
+  --text-display--line-height: 1.15;
   --text-h1: 1.5rem;                /* 24px / line-height 1.25 — Título de tela */
+  --text-h1--line-height: 1.25;
   --text-h2: 1.125rem;              /* 18px / line-height 1.35 — Título de seção/modal */
+  --text-h2--line-height: 1.35;
   --text-body: 1rem;                /* 16px / line-height 1.5 — Inputs e texto principal */
+  --text-body--line-height: 1.5;
   --text-body-sm: 0.875rem;         /* 14px / line-height 1.45 — Labels, descrições, erros */
-  --text-caption: 0.75rem;          /* 12px / line-height 1.4 — Metadados e nav inferior */
+  --text-body-sm--line-height: 1.45;
+  --text-caption: 0.75rem;          /* 12px / line-height 1.4 — Badges, metadados e nav mobile */
+  --text-caption--line-height: 1.4;
 
   /* === ESCALA DE ESPAÇAMENTO (BASE 4px / 8px) === */
   --spacing-1: 0.25rem;  /* 4px */
   --spacing-2: 0.5rem;   /* 8px — Espaçamento mínimo entre alvos de toque */
   --spacing-3: 0.75rem;  /* 12px */
-  --spacing-4: 1rem;     /* 16px — Padding interno padrão de cards/inputs */
-  --spacing-5: 1.25rem;  /* 20px — Margem lateral mobile */
+  --spacing-4: 1rem;     /* 16px — Padding interno padrão de inputs e itens compactos */
+  --spacing-5: 1.25rem;  /* 20px — Padding de cards e margem lateral mobile */
   --spacing-6: 1.5rem;   /* 24px — Separação entre seções */
-  --spacing-8: 2rem;     /* 32px */
+  --spacing-8: 2rem;     /* 32px — Respiro vertical desktop */
 
-  /* === RAIOS DE BORDA (EXTRAÍDOS DO FIGMA) === */
-  --radius-sm: 0.5rem;   /* 8px — Badges, chips pequenos */
-  --radius-md: 0.75rem;  /* 12px — Inputs e botões secundários (Figma 21:2) */
-  --radius-lg: 0.875rem; /* 14px — Botões primários e cards de lista (Figma 71:112) */
-  --radius-xl: 1.25rem;  /* 20px — Card de saldo e modais (Figma Dashboard) */
-  --radius-full: 9999px; /* Pílulas de filtro e ícones circulares */
+  /* === RAIOS DE BORDA === */
+  --radius-sm: 0.5rem;   /* 8px — Pequenos chips auxiliares */
+  --radius-md: 0.75rem;  /* 12px — Inputs e selects arredondados */
+  --radius-lg: 0.875rem; /* 14px — Alertas e cards compactos */
+  --radius-xl: 1.25rem;  /* 20px — Cards principais e modais */
+  --radius-full: 9999px; /* Botões pill, links de navegação pill, badges e ícones circulares */
 }
 ```
 
 ### 2.1 Regras Tipográficas Obrigatórias
 - **Alinhamento numérico:** Todo valor monetário (`R$ 2.450,00`, `+ R$ 5.000,00`, `- R$ 80,00`) e percentual (`42,74%`) **deve** aplicar `tabular-nums` (`font-variant-numeric: tabular-nums`).
 - **Tamanho mínimo de input mobile:** `16px` (`--text-body`) em todos os `<input>` e `<select>` para evitar zoom automático no iOS Safari e facilitar leitura.
-- **Labels sempre visíveis:** Proibido substituir `<label>` por `placeholder`. O `<label>` fica sempre acima (ou no topo interno com associação `htmlFor`/`id`) do campo.
+- **Labels sempre visíveis:** Proibido substituir `<label>` por `placeholder`. O `<label>` fica sempre acima do campo, associado via `htmlFor`/`id`.
 
 ---
 
@@ -108,16 +131,15 @@ Durante a extração direta via Figma MCP, três cores do protótipo apresentara
 
 | Par (Primeiro Plano / Fundo) | Tokens | Razão Calculada | Requisito WCAG 2.2 AA | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `#203C38` sobre `#FFFFFF` | `text-primary` / `surface` | **`11.90:1`** | `>= 4.5:1` (Texto normal) | Aprovado |
-| `#203C38` sobre `#F7FCFA` | `text-primary` / `bg` | **`11.48:1`** | `>= 4.5:1` (Texto normal) | Aprovado |
+| `#203C38` sobre `#FFFFFF` | `text-primary` / `surface` | **`11.90:1`** | `>= 4.5:1` (Texto normal / Saldo) | Aprovado |
+| `#203C38` sobre `#F7FCFA` | `text-primary` / `bg` | **`11.48:1`** | `>= 4.5:1` (Texto normal / Saldo) | Aprovado |
 | `#4A635D` sobre `#FFFFFF` | `text-secondary` / `surface` | **`6.49:1`** | `>= 4.5:1` (Texto normal) | Aprovado |
 | `#4A635D` sobre `#F7FCFA` | `text-secondary` / `bg` | **`6.28:1`** | `>= 4.5:1` (Texto normal) | Aprovado |
-| `#FFFFFF` sobre `#176B5A` | `text-on-primary` / `primary-strong` | **`6.39:1`** | `>= 4.5:1` (Botão CTA) | Aprovado |
+| `#FFFFFF` sobre `#176B5A` | `text-on-primary` / `primary-strong` | **`6.39:1`** | `>= 4.5:1` (Botão CTA pill) | Aprovado |
 | `#FFFFFF` sobre `#115245` | `text-on-primary` / `primary-hover` | **`9.06:1`** | `>= 4.5:1` (Botão Hover) | Aprovado |
-| `#FFFFFF` sobre `#087D68` | `text-on-primary` / `primary` | **`5.07:1`** | `>= 4.5:1` (Card Saldo / Pílula) | Aprovado |
-| `#E5F7F0` sobre `#087D68` | `text-on-primary-muted` / `primary` | **`4.56:1`** | `>= 4.5:1` (Rótulo no Card Saldo) | Aprovado |
-| `#087D68` sobre `#FFFFFF` | `income` / `surface` | **`5.07:1`** | `>= 4.5:1` (Valor Receita) | Aprovado |
-| `#087D68` sobre `#E5F7F0` | `income` / `surface-subtle` | **`4.56:1`** | `>= 4.5:1` (Badge/Pílula Receita) | Aprovado |
+| `#FFFFFF` sobre `#087D68` | `text-on-primary` / `primary` | **`5.07:1`** | `>= 4.5:1` (Pílula ativa forte) | Aprovado |
+| `#087D68` sobre `#FFFFFF` | `income` / `surface` | **`5.07:1`** | `>= 4.5:1` (Valor Receita / Marca) | Aprovado |
+| `#087D68` sobre `#E5F7F0` | `primary` / `surface-subtle` | **`4.56:1`** | `>= 4.5:1` (Nav pill ativa / Badge) | Aprovado |
 | `#B54747` sobre `#FFFFFF` | `expense` / `surface` | **`5.31:1`** | `>= 4.5:1` (Valor Despesa / Erro) | Aprovado |
 | `#B54747` sobre `#FFF0EB` | `expense` / `surface-danger` | **`4.78:1`** | `>= 4.5:1` (Banner Erro / Chip) | Aprovado |
 | `#8A4B00` sobre `#FFF4E0` | `warning` / `surface-warning` | **`6.24:1`** | `>= 4.5:1` (Banner Aviso) | Aprovado |
@@ -128,118 +150,132 @@ Durante a extração direta via Figma MCP, três cores do protótipo apresentara
 
 | Estado / Tipo | Cor (Token) | Símbolo / Ícone Obrigatório | Rótulo Textual / ARIA Obrigatório |
 | :--- | :--- | :--- | :--- |
-| **Receita (`INCOME`)** | `income` sobre `surface-subtle` | Sinal `+` no valor + ícone seta para baixo/entrada (`ArrowDown`) | Rótulo `"Receita"` (visível no card/filtro e prefixo `+ R$ ...`) |
-| **Despesa (`EXPENSE`)** | `expense` sobre `surface-danger` | Sinal `-` no valor + ícone seta para cima/saída (`ArrowUp`) | Rótulo `"Despesa"` (visível no card/filtro e prefixo `- R$ ...`) |
-| **Erro de campo** | `expense` + borda `2px` `expense` | Ícone `AlertCircle` (`aria-hidden="true"`) | Mensagem inline específica vinculada via `aria-describedby` + `aria-invalid="true"` |
+| **Receita (`INCOME`)** | `income` sobre `surface-subtle` | Sinal `+` no valor + ícone `ArrowDown` | Rótulo `"Receita"` e prefixo `+ R$ ...` |
+| **Despesa (`EXPENSE`)** | `expense` sobre `surface-danger` | Sinal `-` no valor + ícone `ArrowUp` | Rótulo `"Despesa"` e prefixo `- R$ ...` |
+| **Erro de campo** | `expense` + borda `2px` `expense` | Ícone `AlertCircle` (`aria-hidden="true"`) | Mensagem inline vinculada via `aria-describedby` + `aria-invalid="true"` |
 | **Erro de rede / API** | `expense` sobre `surface-danger` | Ícone `AlertTriangle` | Mensagem acionável + botão `"Tentar novamente"` em `role="alert"` |
-| **Sucesso** | `income` sobre `surface-subtle` | Ícone `CheckCircle` | Toast/banner com `role="status"` e `aria-live="polite"` (`"Despesa salva"`, `"Receita salva"`, `"Lançamento excluído"`) |
-| **Aviso / Rascunho** | `warning` sobre `surface-warning` | Ícone `Info` / `AlertTriangle` | Texto explícito (`"Descartar o preenchimento?"`) |
+| **Sucesso** | `income` sobre `surface-subtle` | Ícone `CheckCircle2` | Banner com `role="status"` e `aria-live="polite"` (`"Despesa salva"`, `"Receita salva"`, `"Lançamento excluído"`) |
+| **Aviso / Rascunho** | `warning` sobre `surface-warning` | Ícone `AlertTriangle` / `Info` | Texto explícito (`"Descartar o preenchimento?"`) |
 | **Carregamento / Envio** | `primary-strong` com opacidade controlada | Spinner `aria-hidden="true"` | Texto explícito (`"Salvando..."`, `"Carregando..."`) + `aria-busy="true"` |
 
 ### 3.3 Ergonomia, Teclado, Foco e Redimensionamento
-- **Alvos de toque (SC 2.5.8 + Material 3):** Todos os botões primários, secundários, links de navegação, pílulas de filtro, botões de editar/excluir e controles de formulário devem ter **mínimo `48×48 dp`** (`min-h-12 min-w-12` no Tailwind) e espaçamento mínimo de **`8px` (`gap-2`)** entre alvos adjacentes.
-- **Foco visível (SC 2.4.7 e SC 2.4.11):** Todo elemento interativo deve aplicar `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus-ring)]`. Elementos focáveis abaixo de cabeçalhos ou barras fixas devem usar `scroll-mt-20 scroll-mb-24` para o foco nunca ficar encoberto.
-- **Ordem de tabulação e Focus Trap:** Ordem lógica de cima para baixo, esquerda para direita. Em modais e diálogos (`role="dialog" aria-modal="true"`), o foco é movido para o título ou primeiro campo ao abrir, fica preso (*focus trap*) enquanto aberto e retorna ao elemento disparador ao fechar.
-- **Redimensionamento até 200% (SC 1.4.4):** Layouts usam `rem`, `flex-wrap` e containers fluidos (`min-w-0`), sem alturas fixas em textos/botões (`min-h-12` em vez de `h-12`), garantindo zero corte ou rolagem horizontal em `320 CSS px` com zoom de texto em 200%.
+- **Alvos de toque (SC 2.5.8 + Material 3):** Todos os botões, links de navegação, pílulas de filtro, botões de editar/excluir e inputs devem ter **mínimo `48×48 dp`** (`min-h-12 min-w-12`) e espaçamento mínimo de **`8px` (`gap-2`)** entre alvos adjacentes.
+- **Foco visível (SC 2.4.7 e SC 2.4.11):** Todo elemento interativo aplica `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring` e `scroll-mt-20 scroll-mb-24`.
+- **Ordem de tabulação e Focus Trap:** Em modais e diálogos (`role="dialog"` / `role="alertdialog"` com `aria-modal="true"`), foco entra ao abrir, permanece preso (*focus trap*) e retorna ao disparador ao fechar.
+- **Redimensionamento até 200% (SC 1.4.4):** Unidades em `rem`, `flex-wrap`, `min-w-0` e `min-h-12` (sem alturas rígidas em texto/botões), garantindo zero corte ou rolagem horizontal em `320 CSS px`.
 
 ---
 
-## 4. Especificação das 4 Telas e Fluxos do MVP (`T-09` a `T-13`)
+## 4. Arquitetura de Shell e Componentes Compartilhados (MVP)
 
-### 4.1 Tela 1 — Autenticação: Login e Cadastro (`T-10`)
-*Referência Figma: `21:2` (13 Entrar na conta) e `2:8539` (Criação de conta).*
+### 4.1 `AppLayout` (`wise-web-home.png` + `copilot-mobile-home.png`)
+- **Skip-link obrigatório:** `<a href="#main-content">Pular para o conteúdo principal</a>` visível no foco de teclado.
+- **Desktop (`>= 768px` / `md:`):**
+  - **Sidebar fixa à esquerda (`w-64`, `bg-surface`, `border-r border-border-subtle`):**
+    - Marca **Finora** no topo (com selo visual minimalista em `bg-surface-subtle text-primary` + wordmark `Finora`).
+    - `<nav aria-label="Navegação principal">` com links em formato **pill suave (`rounded-full`, `min-h-12`)**: `Início` (`/`) e `Movimentações` (`/transactions`).
+    - Estado ativo: `bg-surface-subtle text-primary font-semibold`. Estado inativo: `text-text-secondary hover:bg-bg hover:text-text-primary`.
+  - **Área principal à direita (`md:pl-64`, fundo `bg-bg`):**
+    - `<header>` superior limpo e discreto com a saudação/usuário (`Olá, <Nome>` + avatar textual de iniciais `aria-hidden="true"`) e botão `Sair` discreto em pílula (`rounded-full min-h-12`) alinhados à direita.
+    - `<main id="main-content">` centralizado (`max-w-4xl`) com respiro generoso (`px-8 py-8`).
+- **Mobile (`< 768px`):**
+  - `<header>` superior compacto (`bg-surface border-b border-border-subtle`) exibindo marca `Finora` à esquerda e área de usuário/`Sair` à direita.
+  - `<nav aria-label="Navegação inferior">` fixa na base (`bg-surface border-t border-border-subtle`), grade de 2 colunas com links em formato **pill claro (`rounded-full min-h-12`)** para `Início` e `Movimentações`.
 
-- **Estrutura:** Container centralizado (`max-w-md`), fundo `--color-bg`, logo textual/marca **Finora**, título `<h1>` claro (`"Acesse sua conta"` no Login; `"Crie sua conta"` no Cadastro) e subtítulo curto (`"Organize suas finanças de um jeito simples e seguro."`).
-- **Campos (cards brancos `rounded-md`, borda `border-[var(--color-border-control)]`, `min-h-12`):**
-  - **Login:** `E-mail` (`type="email"`, `autoComplete="email"`) e `Senha` (`type="password"`, `autoComplete="current-password"`, botão `Mostrar/Ocultar senha` `>= 48x48 dp` com `aria-label`).
-  - **Cadastro:** `Nome completo` (`autoComplete="name"`), `E-mail` (`autoComplete="email"`), `Senha` (`autoComplete="new-password"`, texto auxiliar visível: `"Mínimo de 8 caracteres, com letra e número."`).
-- **Ação Primária (única — Lei de Hick-Hyman):** Botão largura total `min-h-12 rounded-lg bg-[var(--color-primary-strong)] text-white`: `"Entrar"` (ou `"Criar conta"`).
-- **Ação Secundária:** Link textual com área `min-h-12`: `"Ainda não tem conta? Criar conta"` / `"Já tenho uma conta"`.
-- **Estados Obrigatórios:**
-  - `loading`: Botão desabilitado (`disabled`, `aria-busy="true"`) com texto `"Entrando..."` / `"Criando conta..."`.
-  - `error` (validação inline): Erro por campo vinculado via `aria-invalid="true"` + `aria-describedby`, preservando 100% dos campos digitados.
-  - `error` (API `401` / `409` / rede): Banner `role="alert"` acima do botão (`"E-mail ou senha inválidos."` no login; `"Este e-mail já está cadastrado."` no `409`; erro de conexão com botão `"Tentar novamente"`), preservando o e-mail digitado.
-
----
-
-### 4.2 Tela 2 — Painel Financeiro Mensal (`T-11`)
-*Referência Figma: `2:8770` (Dashboard — recortado estritamente ao escopo MVP).*
-
-- **Hierarquia Acima da Dobra (máx. 2 blocos KPI no mobile, zero gráficos densos):**
-  1. **Cabeçalho:** Saudação simples (`"Olá, <Nome>"`), mês de referência visível (`"Abril de 2026"`) e botão `"Sair"` (`min-h-12`, ícone `LogOut` + texto `"Sair"`).
-  2. **Card de Saldo Principal (`rounded-xl bg-[var(--color-primary)] text-white p-5`):**
-     - Rótulo `"Saldo do mês"` (`--color-text-on-primary-muted`).
-     - Valor principal em `--text-display font-bold tabular-nums` (ex.: `R$ 1.749,50`, exibindo sinal `-` explícito se negativo).
-     - **CTA Primário único em destaque logo abaixo do saldo (ou fixo acessível):** botão largura total `min-h-12 rounded-lg bg-[var(--color-primary-strong)] text-white`: **`"+ Adicionar despesa"`** (aciona o modal com `EXPENSE` pré-selecionado, atendendo `RNF-05` — registro em até 3 interações).
-  3. **Dupla de Cards Resumo (`grid-cols-2 gap-3`):**
-     - **Receitas:** fundo `--color-surface`, ícone `ArrowDown` em badge `--color-surface-subtle`, rótulo `"Receitas"`, valor `+ R$ 3.200,00` (`--color-income`, `tabular-nums`).
-     - **Despesas:** fundo `--color-surface`, ícone `ArrowUp` em badge `--color-surface-danger`, rótulo `"Despesas"`, valor `- R$ 1.450,50` (`--color-expense`, `tabular-nums`).
-  4. **Seção `"Gastos por categoria"`:**
-     - Lista textual limpa (sem gráfico pizza/denso): cada linha exibe ícone da categoria + nome + valor + percentual textual (ex.: `"Alimentação — R$ 620,00 (42,74%)"`), acompanhada de barra de progresso simples (`role="progressbar"`, `aria-valuenow`, `aria-label`) apenas como reforço visual.
-- **Estados Obrigatórios:**
-  - `loading`: Skeletons acessíveis em container com `aria-busy="true"` e `aria-label="Carregando painel financeiro"`.
-  - `empty` (sem movimentações no mês): Card claro com mensagem `"Você ainda não registrou movimentações neste mês."` + botão `"Adicionar despesa"`.
-  - `error`: Banner `role="alert"` (`"Não foi possível carregar o painel."`) + botão `min-h-12` `"Tentar novamente"`.
-  - `success`: Valores atualizados imediatamente após salvar, editar ou excluir qualquer transação.
+### 4.2 Anatomia de Componentes Compartilhados
+- **`Button`:** Suporta formato padrão (`rounded-full` para CTAs e ações rápidas em pílula, mantendo `min-h-12 min-w-12` e todas as variantes `primary`, `secondary`, `danger`, `ghost`).
+- **`Input` e `PasswordInput`:** Bordas limpas (`rounded-md` / `12px`), fundo `bg-surface`, `border-border-control`, `min-h-12`, texto `16px`, foco nítido e erro inline acessível.
+- **`Alert`:** Superfícies semânticas suaves com ícone + texto + ação de recuperação quando aplicável.
+- **`Dialog`:** Cantos suaves (`rounded-xl`), backdrop bloqueado por padrão para proteção de rascunho.
 
 ---
 
-### 4.3 Tela 3 — Modal de Registrar / Editar Despesa ou Receita (`T-12`)
-*Referência Figma: `21:15` (14 Cadastrar previsão) + `71:112` (22 Falha de sincronização) + Fluxo Atividade 8 (`RF-06`, `RF-07`, `CA-07`, `CA-08`).*
+## 5. Especificação das 4 Telas e Fluxos do MVP (`T-09` a `T-13`)
 
-- **Container:** `<div role="dialog" aria-modal="true" aria-labelledby="tx-modal-title">` sobre `--color-backdrop`, `rounded-xl bg-[var(--color-surface)] p-5 max-w-md w-full`.
-- **Proteção contra Perda de Dados (Obrigatório):**
-  - **Clique no backdrop:** **NÃO** fecha o modal e **NÃO** limpa os campos (em nenhum estado).
-  - **Tecla `Escape` ou botão `"Cancelar"` / `"Fechar"`:**
-    - Se formulário **limpo** (sem alteração do usuário): fecha imediatamente.
-    - Se formulário **sujo** (rascunho com dados): abre diálogo de confirmação (`role="alertdialog"`) com título **`"Descartar o preenchimento?"`**, texto `"Os dados preenchidos serão perdidos."` e 2 botões `min-h-12`: `"Continuar preenchendo"` (primário/foco inicial) e `"Descartar"` (destrutivo — limpa rascunho no `sessionStorage` e fecha).
-  - **Rascunho automático:** Persiste em `sessionStorage` a cada alteração; limpo somente em sucesso (`201`/`200`), descarte confirmado ou logout.
-- **Campos do Formulário (enxuto — zero campos extras):**
-  1. **Tipo (Segmented Control `role="radiogroup"`):** `Despesa (-)` (pré-selecionado ao clicar em `"Adicionar despesa"`) e `Receita (+)`, cada opção `min-h-12`, com símbolo `+`/`-` + rótulo textual. Ao alternar, recarrega/filtra as categorias compatíveis.
-  2. **Valor (`R$`):** `<input inputMode="decimal" />`, `min-h-12`, texto `16px tabular-nums`, label `"Valor (R$)"`. Mensagem de erro exata (`SPEC §8.7`): `"Informe um valor maior que zero."`
-  3. **Categoria:** `<select>` (ou combobox acessível), `min-h-12`, label `"Categoria"`. Mensagem de erro exata: `"Selecione uma categoria."`
-  4. **Data:** `<input type="date" max={hojeLocal} />`, `min-h-12`, pré-preenchida com a data de hoje (`America/Sao_Paulo`), label `"Data"`. Mensagem de erro exata: `"Verifique a data informada."`
-  5. **Descrição (opcional):** `<input type="text" maxLength={200} />`, `min-h-12`, label `"Descrição (opcional)"`. Mensagem de erro exata: `"A descrição deve ter no máximo 200 caracteres."`
-- **Ações e Estados de Envio:**
-  - **Botão Primário:** `"Salvar despesa"` / `"Salvar receita"` (ou `"Salvar alterações"` em edição), `min-h-12`.
-  - **Estado `submitting` (`< 100 ms`):** Botão imediatamente desabilitado (`disabled`, `aria-busy="true"`) exibindo **`"Salvando..."`**; mantém a mesma `Idempotency-Key` (UUID v4) gerada para aquela intenção.
-  - **Erro de validação (`400`/`422` ou Zod cliente):** Exibe erro inline sob cada campo inválido (`aria-invalid="true"`, `aria-describedby`), move o foco para o primeiro campo inválido e **mantém todos os demais campos intactos**.
-  - **Falha de rede / `5xx`:** Preserva todos os dados preenchidos, exibe alerta `role="alert"` (`"Não foi possível salvar agora. Seus dados continuam preenchidos."`) com 3 ações claras `min-h-12`: **`"Tentar novamente"`** (reutiliza a mesma `Idempotency-Key`), **`"Revisar dados"`** (retorna foco ao formulário) e **`"Cancelar"`** (passa pela confirmação de descarte).
-  - **Sucesso:** Limpa rascunho do `sessionStorage`, fecha o modal, anuncia via região `aria-live="polite"` **`"Despesa salva"`** (ou **`"Receita salva"`** / **`"Lançamento atualizado"`**) e revalida Painel + Histórico.
+### 5.1 Tela 1 — Autenticação: `/login` e `/register` (`wise-web-create-account.png`)
+- **Canvas:** Fundo branco/neutro minimalista (`bg-surface`), zero ruído visual ou ilustrações pesadas.
+- **Cabeçalho superior minimalista:** Barra limpa (`border-b border-border-subtle`) com a marca **Finora** no topo.
+- **Conteúdo centralizado:** Container estreito (`max-w-md`, centralizado vertical e horizontalmente) sem card pesado em volta:
+  - Título `<h1>` centralizado (`"Acesse sua conta"` no Login; `"Crie sua conta"` no Cadastro) e subtítulo objetivo (`"Organize suas finanças de um jeito simples e seguro."`).
+  - Formulário limpo com espaçamento respirável (`space-y-5`), inputs arredondados (`rounded-md`, `border-border-control`, `min-h-12`) e `<label>` sempre visível acima de cada campo.
+  - **CTA Principal:** Botão em formato **pill** de largura total (`rounded-full w-full min-h-12 bg-primary-strong text-text-on-primary`): `"Entrar"` / `"Criar conta"`.
+  - **Ação Secundária:** Link textual limpo (`min-h-12`, `rounded-full`): `"Ainda não tem conta? Criar conta"` / `"Já tenho uma conta"`.
+- **Escopo estrito:** **NÃO** incluir botões de login social (Google/Apple/Facebook) nem fluxo de verificação de e-mail.
+- **Estados obrigatórios:** `loading` (`"Entrando..."` / `"Criando conta..."`, `aria-busy="true"`), erro inline por campo (`aria-invalid="true"` + `aria-describedby` preservando dados) e banner `role="alert"` em erros de API (`401`, `409`, `429`, rede com `"Tentar novamente"`).
 
 ---
 
-### 4.4 Tela 4 — Histórico de Movimentações (`T-13`)
-*Referência Figma: `2:8954` (Histórico de movimentações — recortado ao escopo MVP, sem dados bancários/Open Finance).*
-
-- **Cabeçalho:** Título `<h1>` `"Movimentações"` + botão compacto acessível `"+ Adicionar despesa"` (`min-h-12`).
-- **Barra de Filtros (acessível, sem sobrecarga):**
-  - **Pílulas de Tipo (`min-h-12`):** `Todas`, `Receitas (+)`, `Despesas (-)` (ativa: `bg-[var(--color-primary)] text-white`; inativa: `bg-[var(--color-surface-subtle)] text-[var(--color-primary)]`).
-  - **Filtros de Período e Categoria:** `De` (`type="date"`), `Até` (`type="date"`) e `Categoria` (`<select>` com opção `"Todas as categorias"`), todos `min-h-12` com `<label>` visível e validação inline caso `De > Até`.
-- **Lista de Transações (agrupada ou ordenada por `occurred_at DESC, created_at DESC`):**
-  - Cada item em card `--color-surface rounded-lg border border-[var(--color-border-subtle)] p-4`:
-    - Esquerda: ícone circular da categoria (`--color-surface-danger` para despesa / `--color-surface-subtle` para receita), nome da categoria (ou descrição + subtítulo com categoria e data formatada `dd/MM/yyyy`).
-    - Direita: valor em `tabular-nums` com sinal explícito (`- R$ 80,00` em `--color-expense` ou `+ R$ 5.000,00` em `--color-income`) + rótulo de tipo para leitores de tela (`sr-only`: `"Despesa"` / `"Receita"`).
-    - Ações por item (`gap-2`, cada botão `min-h-12 min-w-12`): **`Editar`** (`aria-label="Editar lançamento <descrição/categoria>"`) e **`Excluir`** (`aria-label="Excluir lançamento <descrição/categoria>"`).
-- **Paginação:** Controles `"Anterior"` e `"Próxima"` (`min-h-12`) + indicador `"Página X de Y"`.
-- **Confirmação de Exclusão (Obrigatório — `RF-10`):**
-  - Ao acionar `Excluir`, abre `role="alertdialog"` com título **`"Excluir lançamento?"`**, resumo do item (categoria, data e valor) e 2 botões `min-h-12`: **`"Cancelar"`** (foco inicial) e **`"Excluir"`** (`bg-[var(--color-expense)] hover:bg-[var(--color-expense-strong)] text-white`).
-  - Durante exclusão: botão exibe `"Excluindo..."` (`disabled`, `aria-busy="true"`).
-  - Sucesso: anuncia **`"Lançamento excluído"`** (`aria-live="polite"`) e atualiza lista e Painel.
-- **Estados Obrigatórios:**
-  - `loading`: Lista de skeletons com `aria-busy="true"`.
-  - `empty` (sem registros ou filtro sem resultado): Mensagem contextual (`"Nenhuma movimentação encontrada para os filtros selecionados."`) + ação `"Limpar filtros"` ou `"Adicionar despesa"`.
-  - `error`: Banner `role="alert"` + botão `"Tentar novamente"`.
+### 5.2 Tela 2 — Painel Financeiro Mensal: `/` (`wise-web-home.png` + `copilot-mobile-home.png`)
+- **Hierarquia Limpa (sem bloco verde gigante de saldo):**
+  1. **Cabeçalho do Painel:** Título `<h1>` (`"Painel financeiro"`) + pill discreto de mês de referência (`"Abril de 2026"` em `rounded-full border border-border-subtle bg-surface px-3.5 py-1.5 text-body-sm font-medium text-text-secondary`).
+  2. **Bloco Hero de Saldo (aberto sobre o canvas / superfície limpa):**
+     - Rótulo `"Saldo do mês"` (`text-body-sm font-medium text-text-secondary`).
+     - Valor principal em tipografia de destaque (`text-display font-bold tracking-tight tabular-nums text-text-primary`, com sinal `-` explícito quando negativo).
+     - **Ação Rápida em Pill Compacto:** Botão **`"+ Adicionar despesa"`** em formato **pill** (`rounded-full min-h-12`, compacto no desktop `sm:w-auto` e confortável no mobile `w-full sm:w-auto`), acionando o modal com `EXPENSE` pré-selecionado (`RNF-05` — até 3 interações).
+  3. **Grade Responsiva de Resumo (`grid-cols-1 gap-4 sm:grid-cols-2`):**
+     - **Card Receitas:** Card branco (`rounded-xl border border-border-subtle bg-surface p-5`), ícone circular `ArrowDown` (`h-10 w-10 rounded-full bg-surface-subtle text-income`), rótulo `"Receitas"`, valor `+ R$ 3.200,00` (`text-h1 font-bold tabular-nums text-income`).
+     - **Card Despesas:** Card branco (`rounded-xl border border-border-subtle bg-surface p-5`), ícone circular `ArrowUp` (`h-10 w-10 rounded-full bg-surface-danger text-expense`), rótulo `"Despesas"`, valor `- R$ 1.450,50` (`text-h1 font-bold tabular-nums text-expense`).
+  4. **Seção `"Gastos por categoria"` (`CategorySummaryList`):**
+     - Card/lista branca com borda sutil (`rounded-xl border border-border-subtle bg-surface`): cada item exibe ícone circular da categoria à esquerda (`bg-surface-danger text-expense`), nome da categoria em destaque, badge/pill suave de percentual (`rounded-full bg-surface-subtle px-2.5 py-0.5 text-caption font-semibold text-primary tabular-nums`, ex.: `(42,74%)`), valor em BRL (`tabular-nums`) alinhado à direita e barra de progresso limpa (`role="progressbar"`, `h-2 rounded-full bg-surface-subtle` com preenchimento `bg-primary`).
+- **Estados obrigatórios:** `loading` (skeletons com `aria-busy="true"` e `aria-label="Carregando painel financeiro"`), `empty` (`"Você ainda não registrou movimentações neste mês."` + botão pill `"Adicionar despesa"`), `error` (`role="alert"` + `"Tentar novamente"`) e `success` (anúncio `role="status"` `"Despesa salva"` / `"Receita salva"`).
 
 ---
 
-## 5. Checklist Anti-AI Slop (Verificação Obrigatória no `code-reviewer`)
+### 5.3 Tela 3 — Modal de Registrar / Editar Transação (`T-12`)
+- **Container:** `<div role="dialog" aria-modal="true" aria-labelledby="...">` sobre `--color-backdrop`, `rounded-xl bg-surface p-5 max-w-md w-full`.
+- **Proteção contra perda de dados (inalterada):** Clique no backdrop nunca fecha nem limpa o formulário; `Escape`/`Cancelar`/`Fechar` com formulário sujo abre `role="alertdialog"` (`"Descartar o preenchimento?"`); rascunho automático em `sessionStorage`.
+- **Campos enxutos:** Tipo (`Despesa (-)` / `Receita (+)` em `role="radiogroup"`), `Valor (R$)`, `Categoria`, `Data` (sem datas futuras) e `Descrição (opcional)`.
+- **Estados:** `"Salvando..."` (`< 100 ms`, `disabled`, `aria-busy="true"`, `Idempotency-Key`), validação inline preservando dados, recuperação em falha de rede (`"Tentar novamente"`, `"Revisar dados"`, `"Cancelar"`) e sucesso via `aria-live="polite"`.
 
-- [ ] **Zero gradientes decorativos / roxos / neon / glassmorphism:** Apenas as superfícies sólidas dos tokens (`#F7FCFA`, `#FFFFFF`, `#087D68`, `#176B5A`, `#E5F7F0`, `#FFF0EB`).
-- [ ] **Zero valores hardcoded fora de `tokens.css`:** Nenhuma classe arbitrária de cor (`bg-[#...]`, `text-[#...]`) ou espaçamento arbitrário (`p-[13px]`) nos componentes.
-- [ ] **Zero gráficos densos ou KPIs decorativos no Painel:** Máximo de 1 card de saldo + 2 subcards (Receitas/Despesas) acima da dobra no mobile; resumo por categoria é textual com barra simples.
-- [ ] **Zero copy genérica ou em inglês:** Proibido *"Lorem ipsum"*, *"Bem-vindo ao futuro das finanças"*, *"Submit"* ou *"Save"*. Usar exclusivamente microcopy direta em português definida na Seção 4 e em `docs/SPEC.md` §8.7.
-- [ ] **Zero `<label>` substituído por `placeholder`:** Todo campo de formulário possui `<label>` visível vinculado por `htmlFor`/`id`.
-- [ ] **Zero telas/abas mortas de `Won't Have`:** Nenhum link quebrado para *Planos*, *Metas*, *Orçamento* ou *Open Finance / Nubank*.
+---
+
+### 5.4 Tela 4 — Diretriz para a Futura `T-13`: Histórico de Movimentações (`/transactions`)
+*Referência estrutural: `copilot-mobile-home.png` + `wise-web-home.png`. Escopo de implementação reservado para a tarefa `T-13`.*
+
+- **Cabeçalho:** Título `<h1>` `"Movimentações"` + botão pill compacto `"+ Adicionar despesa"` (`min-h-12 rounded-full`).
+- **Barra de Busca e Filtros no Topo:**
+  - Campo de busca textual acessível (`<label>` visível ou associado) + linha de **chips/pills de filtro (`rounded-full min-h-12`)** para tipo (`Todas`, `Receitas (+)`, `Despesas (-)`):
+    - Pill ativa: `bg-primary text-text-on-primary`.
+    - Pill inativa: `bg-surface border border-border-subtle text-text-secondary hover:bg-surface-subtle hover:text-primary`.
+  - Filtros complementares em linha responsiva: `De` (`type="date"`), `Até` (`type="date"`) e `Categoria` (`<select>` com `"Todas as categorias"`), todos `min-h-12` com `<label>` visível e validação inline se `De > Até`.
+- **Lista Agrupada por Data (estilo Copilot/Wise):**
+  - Agrupamento visual por dia (`"Hoje"`, `"Ontem"` ou data formatada `dd/MM/yyyy` em subtítulo discreto `text-body-sm font-semibold text-text-secondary`), mantendo ordenação fixa `occurred_at DESC, created_at DESC`.
+  - Cada grupo em card branco (`rounded-xl border border-border-subtle bg-surface divide-y divide-border-subtle`):
+    - **Esquerda:** ícone circular da categoria (`bg-surface-danger text-expense` para despesa; `bg-surface-subtle text-income` para receita) + título (descrição ou nome da categoria) + **badge/pill de categoria** (`rounded-full bg-surface-subtle px-2.5 py-0.5 text-caption font-semibold text-primary`).
+    - **Direita:** valor em BRL (`tabular-nums`) com sinal explícito (`- R$ 80,00` em `text-expense` ou `+ R$ 5.000,00` em `text-income`) + rótulo `sr-only` (`"Despesa"` / `"Receita"`).
+    - **Ações acessíveis por item (`gap-2`, cada botão `min-h-12 min-w-12 rounded-full`):** `Editar` (`aria-label="Editar lançamento ..."`) e `Excluir` (`aria-label="Excluir lançamento ..."`).
+- **Paginação e Exclusão Segura:** Controles pill `"Anterior"` / `"Próxima"` (`min-h-12`) + `"Página X de Y"`; exclusão sempre via `role="alertdialog"` (`"Excluir lançamento?"`) com `"Cancelar"` (foco inicial) e `"Excluir"` (`variant="danger"`).
+- **Estados obrigatórios:** `loading` (skeletons `aria-busy="true"`), `empty` (`"Nenhuma movimentação encontrada para os filtros selecionados."` + `"Limpar filtros"` / `"Adicionar despesa"`) e `error` (`role="alert"` + `"Tentar novamente"`).
+
+---
+
+## 6. Visão Futura — Roadmap Visual V2 (NÃO Implementar no MVP)
+
+> **Atenção:** Os itens abaixo são documentação de direção visual para ciclos pós-MVP (**V2**). **Não devem ser criados no código, rotas ou testes durante o MVP.**
+
+1. **Landing Page Pública (`/welcome`):**
+   - *Referência:* [`copilot-web-landing.png`](./references/copilot-web-landing.png) e [`copilot-mobile-welcome.png`](./references/copilot-mobile-welcome.png).
+   - *Direção Finora:* Hero de alto impacto em tipografia bold sobre canvas escuro verde-floresta profundo (`#102420`) ou claro minimalista, com pills ilustrativos de categorias financeiras do Finora, CTA pill `"Começar agora"` e link `"Entrar"`.
+2. **Carrossel de Onboarding Mobile:**
+   - *Referência:* [`wise-ios-onboarding.png`](./references/wise-ios-onboarding.png).
+   - *Direção Finora:* Barra de progresso segmentada no topo, ilustração limpa de benefícios (registro rápido, visão mensal clara, privacidade), headline curta e CTA pill `"Começar"`.
+3. **Seleção de Perfil em Cards Lado a Lado:**
+   - *Referência:* [`wise-web-options.png`](./references/wise-web-options.png).
+   - *Direção Finora:* Stepper superior discreto e 2 cards clicáveis lado a lado (`Controle pessoal` / `Família ou compartilhado`) com foco visível e confirmação em pílula.
+4. **Telas Fullscreen de Confirmação de Sucesso:**
+   - *Referência:* [`wise-success-confirmation.png`](./references/wise-success-confirmation.png).
+   - *Direção Finora:* Superfície imersiva em verde-floresta institucional (`#115245`) com ícone de sucesso de alto contraste, mensagem curta e CTA pill `"Continuar"` para marcos de conta (ex.: conclusão de onboarding).
+
+---
+
+## 7. Checklist Anti-AI Slop (Verificação Obrigatória no `code-reviewer`)
+
+- [ ] **Zero gradientes decorativos / roxos / neon / glassmorphism:** Apenas superfícies sólidas dos tokens (`#F7FCFA`, `#FFFFFF`, `#087D68`, `#176B5A`, `#E5F7F0`, `#FFF0EB`).
+- [ ] **Zero verde-limão Wise ou azul Copilot:** Identidade 100% teal/verde-menta do Finora com contraste `>= 4.5:1`.
+- [ ] **Zero valores hardcoded fora de `tokens.css`:** Nenhuma classe arbitrária de cor (`bg-[#...]`, `text-[#...]`) ou espaçamento arbitrário (`p-[13px]`).
+- [ ] **Zero gráficos densos ou KPIs decorativos no Painel:** Saldo em tipografia limpa + 2 cards resumo (Receitas/Despesas) + lista textual de categorias com barra simples.
+- [ ] **Zero copy genérica ou em inglês:** Apenas microcopy direta em português definida neste documento e em `docs/SPEC.md` §8.7.
+- [ ] **Zero `<label>` substituído por `placeholder`:** Todo campo possui `<label>` visível vinculado por `htmlFor`/`id`.
+- [ ] **Zero rotas/botões fora de `docs/SPEC.md`:** Nenhum botão de login social, verificação de e-mail, Open Finance, orçamento ou telas V2 no código do MVP.
 - [ ] **Zero estado baseado apenas em cor:** Todo valor financeiro e alerta combina cor + ícone/símbolo (`+`/`-`) + rótulo textual.
-- [ ] **Auditoria automatizada limpa:** `vitest-axe` retorna **0 violações** nos testes de Login/Cadastro, Painel, Modal de Transação e Histórico.
+- [ ] **Auditoria automatizada limpa:** `vitest-axe` retorna **0 violações** nos testes de Login/Cadastro, AppLayout, Painel, Modal de Transação e Histórico.

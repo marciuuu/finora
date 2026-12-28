@@ -42,8 +42,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         aria-invalid={error ? "true" : undefined}
         aria-describedby={describedByIds || undefined}
         className={[
-          "min-h-12 w-full rounded-md bg-surface px-4 py-3 text-body text-text-primary",
-          "placeholder:text-text-secondary",
+          "min-h-12 w-full rounded-md bg-surface px-4 py-3 text-body text-text-primary transition-colors",
+          "placeholder:text-text-secondary hover:border-text-primary",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
           "scroll-mt-20 scroll-mb-24 disabled:opacity-60",
           borderClass,

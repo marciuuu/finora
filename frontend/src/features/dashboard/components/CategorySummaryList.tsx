@@ -49,23 +49,25 @@ function CategorySummaryItem({ item }: { item: CategoryExpenseSummary }) {
   const progressValue = parsePercentageProgressValue(item.percentage);
 
   return (
-    <li className="rounded-lg border border-border-subtle bg-surface p-4 space-y-3">
+    <li className="p-4 sm:p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-danger text-expense">
             <CategoryIcon iconKey={item.iconKey} />
           </span>
-          <span className="truncate text-body font-semibold text-text-primary">
-            {item.categoryName}
-          </span>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="truncate text-body font-semibold text-text-primary">
+              {item.categoryName}
+            </span>
+            <span className="inline-flex items-center rounded-full bg-surface-subtle px-2.5 py-0.5 text-caption font-semibold tabular-nums text-primary">
+              ({formattedPercentage})
+            </span>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-baseline gap-1.5 text-right tabular-nums">
-          <span className="text-body font-bold text-text-primary">{formattedTotal}</span>
-          <span className="text-body-sm font-medium text-text-secondary">
-            ({formattedPercentage})
-          </span>
-        </div>
+        <span className="text-body font-bold tabular-nums text-text-primary">
+          {formattedTotal}
+        </span>
       </div>
 
       <div
@@ -93,13 +95,13 @@ export function CategorySummaryList({ items }: CategorySummaryListProps) {
       </h2>
 
       {items.length === 0 ? (
-        <div className="rounded-lg border border-border-subtle bg-surface p-4">
+        <div className="rounded-xl border border-border-subtle bg-surface p-5">
           <p className="text-body-sm text-text-secondary">
             Nenhuma despesa registrada neste mês.
           </p>
         </div>
       ) : (
-        <ul className="space-y-3">
+        <ul className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface">
           {items.map((item) => (
             <CategorySummaryItem key={item.categoryId} item={item} />
           ))}
