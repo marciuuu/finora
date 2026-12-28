@@ -278,8 +278,8 @@ describe("useEditTransactionDraft", () => {
       }) => useEditTransactionDraft({ transactionId, baseline }),
       {
         initialProps: {
-          transactionId: TX_ID_A as string | null,
-          baseline: BASELINE_A as TransactionDraft | null,
+          transactionId: TX_ID_A,
+          baseline: BASELINE_A,
         },
       },
     );
