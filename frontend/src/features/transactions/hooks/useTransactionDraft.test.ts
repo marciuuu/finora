@@ -5,6 +5,7 @@ import {
   TRANSACTION_DRAFT_STORAGE_KEY,
   useEditTransactionDraft,
   useTransactionDraft,
+  type UseEditTransactionDraftOptions,
 } from "./useTransactionDraft";
 import type { TransactionDraft } from "../model/transactionSchemas";
 
@@ -268,20 +269,13 @@ describe("useEditTransactionDraft", () => {
 
   it("handles setType transitions and dynamic transactionId switching without leaking state across IDs", () => {
     const keyA = getEditTransactionDraftStorageKey(TX_ID_A);
+    const initialProps: UseEditTransactionDraftOptions = {
+      transactionId: TX_ID_A,
+      baseline: BASELINE_A,
+    };
     const { result, rerender } = renderHook(
-      ({
-        transactionId,
-        baseline,
-      }: {
-        transactionId: string | null;
-        baseline: TransactionDraft | null;
-      }) => useEditTransactionDraft({ transactionId, baseline }),
-      {
-        initialProps: {
-          transactionId: TX_ID_A,
-          baseline: BASELINE_A,
-        },
-      },
+      (props: UseEditTransactionDraftOptions) => useEditTransactionDraft(props),
+      { initialProps },
     );
 
     // Calling setType with same type keeps categoryId and stays clean
