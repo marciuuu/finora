@@ -551,3 +551,23 @@ Nenhum.
 Nenhum.
 
 **Veredito: APROVADO** — M-01 está resolvido: chaves isoladas por transação e do rascunho de criação; restauração após remontagem; remoção ao descartar e após PATCH bem-sucedido. Os testes adicionados verificam esses fluxos, mas não foram executados nesta revisão. Contratos HTTP conferem com o controller: GET usa page 0-based; PATCH envia todos os campos e `description: null` explícito; DELETE resolve em 204. O hook de listagem cancela requisições e descarta respostas obsoletas; não identifiquei regressão concreta no Dashboard. Nenhum comando npm foi executado.
+
+## T-14 — Pipeline CI e Guardrails
+
+- **Escopo desta reavaliação:** somente os dois achados médios em `scripts/ci_guardrails.py` e `scripts/tests/test_ci_guardrails.py` (scan de segredos e comentários TypeScript), conforme solicitado. Nenhum comando npm foi executado.
+- **Validação executada:** `python -m unittest discover -s scripts/tests -v` — **8 testes aprovados**.
+
+### Crítico
+
+Nenhum.
+
+### Médio
+
+- **M-01 — [RESOLVIDO] Scan de segredos inclui `docs/` e `scripts/tests/`.** `check_leaked_secrets` não exclui mais essas árvores; a única exclusão por nome é `package-lock.json`. O teste `test_blocks_leaked_secrets_in_docs_and_scripts_tests` confirma que padrões de token em ambos os caminhos geram violações.
+- **M-02 — [RESOLVIDO] Comentários não provocam falsos positivos nas regras frontend, e diretivas seguem bloqueadas.** `strip_ts_comments` remove comentários preservando strings antes de analisar padrões de código; as regras de `@ts-ignore` e `@ts-nocheck` são verificadas separadamente no conteúdo original. `test_ignores_forbidden_code_words_inside_ts_comments_while_blocking_directives` cobre menções em comentários, URL em string e bloqueio de `@ts-ignore`.
+
+### Sugestão
+
+Nenhuma.
+
+**Veredito: APROVADO** — os dois achados médios estão resolvidos no código atual e os oito testes unitários passaram. A reavaliação ficou limitada ao escopo solicitado; nenhum comando npm foi executado.

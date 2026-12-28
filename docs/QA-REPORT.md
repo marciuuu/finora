@@ -1302,3 +1302,95 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-12`) preservado integralmente.
 
 Status: PENDENTE (aguardando execução da suíte no PowerShell pelo usuário)
+
+---
+
+## T-14 — Pipeline CI Enxuto (Build + Testes + SAST/Lint)
+
+- **Data:** 2026-12-28
+- **Requisitos:** `RNF-10`, `CA-10` (Modo: `Teste Pós-Implementação`)
+- **Ressalvas de `docs/REVIEW.md` validadas:** `M-01` (scan de segredos incluindo `docs/` e `scripts/tests/`, excluindo apenas `package-lock.json`) e `M-02` (comentários TypeScript não provocam falsos positivos nas regras frontend, enquanto diretivas `@ts-ignore`/`@ts-nocheck` seguem bloqueadas).
+
+### 1. Execução da Suíte de Guardrails e Validação Estática
+
+- **Comandos executados nesta sessão:**
+  1. `python -m unittest discover -s scripts/tests -v`
+  2. `python scripts/ci_guardrails.py`
+  3. Verificação estrutural/whitespace de `.github/workflows/ci.yml` (UTF-8, 0 tabs, 0 espaços à direita, 0 linhas com indentação ímpar) e existência de `frontend/package-lock.json` (`True`).
+- **Saída real (`scripts/tests` + guardrails):**
+  ```text
+  test_backend_domain_purity_covers_all_forbidden_prefixes_and_ignores_infra (test_ci_guardrails.CiGuardrailsTest.test_backend_domain_purity_covers_all_forbidden_prefixes_and_ignores_infra) ... ok
+  test_backend_pom_covers_missing_file_xml_comments_and_all_forbidden_tokens (test_ci_guardrails.CiGuardrailsTest.test_backend_pom_covers_missing_file_xml_comments_and_all_forbidden_tokens) ... ok
+  test_blocks_forbidden_frontend_patterns (test_ci_guardrails.CiGuardrailsTest.test_blocks_forbidden_frontend_patterns) ... ok
+  test_blocks_jpa_in_pom_but_allows_banned_dependencies_rule (test_ci_guardrails.CiGuardrailsTest.test_blocks_jpa_in_pom_but_allows_banned_dependencies_rule) ... ok
+  test_blocks_leaked_secrets_and_sensitive_vite_vars (test_ci_guardrails.CiGuardrailsTest.test_blocks_leaked_secrets_and_sensitive_vite_vars) ... ok
+  test_blocks_leaked_secrets_in_docs_and_scripts_tests (test_ci_guardrails.CiGuardrailsTest.test_blocks_leaked_secrets_in_docs_and_scripts_tests) ... ok
+  test_blocks_spring_import_in_domain_package (test_ci_guardrails.CiGuardrailsTest.test_blocks_spring_import_in_domain_package) ... ok
+  test_blocks_tracked_sensitive_files (test_ci_guardrails.CiGuardrailsTest.test_blocks_tracked_sensitive_files) ... ok
+  test_clean_repository_passes_with_zero_violations (test_ci_guardrails.CiGuardrailsTest.test_clean_repository_passes_with_zero_violations) ... ok
+  test_frontend_guardrails_covers_any_variants_block_directives_test_files_and_safe_names (test_ci_guardrails.CiGuardrailsTest.test_frontend_guardrails_covers_any_variants_block_directives_test_files_and_safe_names) ... ok
+  test_ignores_forbidden_code_words_inside_ts_comments_while_blocking_directives (test_ci_guardrails.CiGuardrailsTest.test_ignores_forbidden_code_words_inside_ts_comments_while_blocking_directives) ... ok
+  test_run_all_checks_aggregates_violations_across_all_categories (test_ci_guardrails.CiGuardrailsTest.test_run_all_checks_aggregates_violations_across_all_categories) ... ok
+  test_secret_scan_covers_all_patterns_boundaries_lockfile_skip_and_binary_or_missing (test_ci_guardrails.CiGuardrailsTest.test_secret_scan_covers_all_patterns_boundaries_lockfile_skip_and_binary_or_missing) ... ok
+  test_strip_ts_comments_preserves_strings_templates_and_escapes (test_ci_guardrails.CiGuardrailsTest.test_strip_ts_comments_preserves_strings_templates_and_escapes) ... ok
+  test_tracked_sensitive_files_covers_empty_nested_extensions_and_case_boundaries (test_ci_guardrails.CiGuardrailsTest.test_tracked_sensitive_files_covers_empty_nested_extensions_and_case_boundaries) ... ok
+
+  ----------------------------------------------------------------------
+  Ran 15 tests in 0.108s
+
+  OK
+  CI guardrails PASSED (0 violations).
+  ```
+- **Restrição operacional (Windows):** Conforme instrução explícita do usuário, nenhum comando `npm`, `npx`, `tsc`, `eslint`, `vitest` ou `build` foi executado nesta sessão. Os comandos finais abaixo ficam pendentes para execução no PowerShell externo do usuário:
+  ```powershell
+  python -m unittest discover -s scripts/tests -v
+  python scripts/ci_guardrails.py
+  mvn -B -f backend/pom.xml verify
+  npm --prefix frontend run typecheck
+  npm --prefix frontend run lint
+  npm --prefix frontend test
+  npm --prefix frontend run build
+  ```
+
+### 2. Auditoria Manual de `.github/workflows/ci.yml` (Sintaxe, Indentação e Contrato)
+
+- **Integridade de arquivo:** 89 linhas, UTF-8, **0 tabs (`\t`)**, **0 espaços à direita**, **0 linhas com indentação ímpar** (2 espaços consistentes em toda a hierarquia YAML).
+- **Chaves de topo e segurança:** `name`, `on` (`push` em `main` e `"feat/**"` devidamente entre aspas por conter `*`; `pull_request` em `main`), `permissions: contents: read` (menor privilégio), `concurrency` com `cancel-in-progress: true`, e `timeout-minutes` definidos nos 3 jobs (`guardrails: 5`, `backend: 15`, `frontend: 10`).
+- **Ações e versões:** `actions/checkout@v4`, `actions/setup-python@v5` (`"3.12"`), `actions/setup-java@v4` (`temurin`, `"21"`, `cache: maven`, `cache-dependency-path: backend/pom.xml`), `actions/setup-node@v4` (`"22"`, `cache: npm`, `cache-dependency-path: frontend/package-lock.json` — lockfile verificado presente).
+- **Alinhamento de comandos:**
+  - `guardrails`: `python3 -m unittest discover -s scripts/tests -v` e `python3 scripts/ci_guardrails.py`.
+  - `backend`: `mvn -B -f backend/pom.xml verify` (aciona `maven-enforcer-plugin` + compilação Java 21 + Surefire com `*Test`/`*Tests`/`*IT` via Testcontainers).
+  - `frontend` (`defaults.run.working-directory: frontend`): `npm ci`, `npm run typecheck` (`tsc --noEmit`), `npm run lint` (`eslint .`), `npm test` (`vitest run`) e `npm run build` (`tsc --noEmit && vite build`) — todos os 4 scripts confirmados em `frontend/package.json`.
+
+### 3. Matriz de Validação do DoD (`T-14`), `SPEC.md` (`RNF-10`, `CA-10`) e `REVIEW.md`
+
+| Critério do DoD / Requisito / Achado | Evidência / Cobertura de Testes | Resultado | Status |
+| :--- | :--- | :--- | :--- |
+| Workflow `.github/workflows/ci.yml` com jobs separados (`guardrails`, `backend`, `frontend`), sintaxe/indentação YAML válidas e menor privilégio (`T-14`) | Auditoria manual linha a linha + checagem de indentação/tabs + conferência de `backend/pom.xml` e `frontend/package.json`/`package-lock.json` | 89 linhas, indentação estritamente de 2 espaços, 0 tabs, comandos alinhados aos scripts do repositório. | **PASS** |
+| Backend: `maven-enforcer-plugin` bloqueando JPA/Hibernate e exigindo Java 21 / Maven >= 3.9 + `JdbcClient` sem JPA (`RNF-10`, `CA-10`) | `backend/pom.xml` (`enforce-stack-and-environment`) + `test_blocks_jpa_in_pom_but_allows_banned_dependencies_rule`, `test_backend_pom_covers_missing_file_xml_comments_and_all_forbidden_tokens`, `test_backend_domain_purity_covers_all_forbidden_prefixes_and_ignores_infra` | Regras de `bannedDependencies` (`spring-boot-starter-data-jpa`, `org.hibernate*`, `jakarta.persistence`, `javax.persistence`) e pureza de `domain/` verificadas estaticamente e por testes; execução de `mvn -B -f backend/pom.xml verify` pendente no PowerShell do usuário. | **COBERTO (aguardando `mvn verify`)** |
+| Frontend: `strict: true`, `noUncheckedIndexedAccess: true`, `noImplicitAny: true`, ESLint bloqueando `any`/`@ts-ignore`/`@ts-nocheck`/`eval`/`innerHTML`/`dangerouslySetInnerHTML`/`localStorage` (`RNF-10`, `CA-10`) | `frontend/tsconfig.json`, `frontend/eslint.config.js` + `test_blocks_forbidden_frontend_patterns`, `test_frontend_guardrails_covers_any_variants_block_directives_test_files_and_safe_names` | Configurações e regras de lint/guardrails confirmadas; execução de `typecheck`, `lint`, `test` e `build` pendente no PowerShell do usuário (restrição Windows). | **COBERTO (aguardando suíte frontend)** |
+| **Achado `M-01` (`docs/REVIEW.md`):** Scan de segredos cobre `docs/` e `scripts/tests/`, excluindo apenas `package-lock.json` | `scripts/ci_guardrails.py` (`SKIP_SECRET_SCAN_BASENAMES = frozenset({"package-lock.json"})`) + `test_blocks_leaked_secrets_in_docs_and_scripts_tests` + `test_secret_scan_covers_all_patterns_boundaries_lockfile_skip_and_binary_or_missing` | Confirmado: vazamentos em `docs/` e `scripts/tests/` geram violações; `package-lock.json`, binários (`\x00`) e arquivos ausentes são ignorados com segurança; todos os padrões (`private-key`, `aws-access-key`, `github-token` `ghp_`/`github_pat_`, `google-api-key`, `slack-token`, `sensitive-vite-env`) e fronteiras de comprimento validados. | **PASS** |
+| **Achado `M-02` (`docs/REVIEW.md`):** Comentários TypeScript não geram falsos positivos e diretivas `@ts-ignore`/`@ts-nocheck` seguem bloqueadas | `scripts/ci_guardrails.py` (`strip_ts_comments` + `FRONTEND_COMMENT_DIRECTIVES`) + `test_ignores_forbidden_code_words_inside_ts_comments_while_blocking_directives` + `test_strip_ts_comments_preserves_strings_templates_and_escapes` + `test_frontend_guardrails_covers_any_variants_block_directives_test_files_and_safe_names` | Confirmado: comentários `//` e `/* */` (inclusive multilinha) são removidos antes das regras de código preservando strings/templates/escapes, enquanto `// @ts-ignore`, `/* @ts-ignore */`, `// @ts-nocheck` e `/* @ts-nocheck */` permanecem bloqueados. | **PASS** |
+| Execução dos guardrails no repositório real com 0 violações (`T-14`) | `python -m unittest discover -s scripts/tests -v` (`15/15`, 0 falhas, 0 ignorados) + `python scripts/ci_guardrails.py` (`0 violations`) | Aprovado em 0.108s com 0 violações no repositório atual. | **PASS** |
+
+### 4. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em `scripts/tests/test_ci_guardrails.py`)
+
+Ampliação de **8 para 15 testes unitários** (+7 testes de fronteira e segurança, 0 alterações em código de produção):
+1. `test_tracked_sensitive_files_covers_empty_nested_extensions_and_case_boundaries` — lista vazia, `token.json` raiz/aninhado, `subdir/.env*`, `.envrc` (permitido), `.key`/`.p12`/`.jks` e extensões maiúsculas (`.PEM`, `.KEY`).
+2. `test_secret_scan_covers_all_patterns_boundaries_lockfile_skip_and_binary_or_missing` — cobertura de `github_pat_`, `AIza` (Google API key), `xoxb-` (Slack), cabeçalho PEM genérico de chave privada, variantes `VITE_*` sensíveis vs `VITE_API_BASE_URL`, fronteiras de tamanho (`AKIA` 15 chars, `ghp_` 35 chars), skip de `package-lock.json`, arquivo binário (`\x00`) e arquivo ausente.
+3. `test_backend_pom_covers_missing_file_xml_comments_and_all_forbidden_tokens` — `pom.xml` ausente, tokens proibidos dentro de comentário XML `<!-- ... -->` (permitidos) e bloqueio explícito de `org.hibernate`, `jakarta.persistence` e `javax.persistence`.
+4. `test_backend_domain_purity_covers_all_forbidden_prefixes_and_ignores_infra` — diretório `domain/` ausente, prefixos `jakarta.*`, `java.sql.*`, `javax.sql.*` com verificação de `path:linha`, e permissão em `infrastructure/`.
+5. `test_frontend_guardrails_covers_any_variants_block_directives_test_files_and_safe_names` — diretório `frontend/src/` ausente, variantes `as any`, `<any>`, `el . innerHTML`, diretivas em bloco `/* @ts-ignore */`/`/* @ts-nocheck */`, identificadores seguros (`company`, `anything`, `many`, `outerHTML`) e regra diferenciada para arquivos de teste (`localStorage` permitido, mas `any` continua bloqueado).
+6. `test_strip_ts_comments_preserves_strings_templates_and_escapes` — preservação de `//` e `/* */` dentro de strings com escape (`\'`) e template literals, com remoção limpa de comentários multilinha.
+7. `test_run_all_checks_aggregates_violations_across_all_categories` — agregação simultânea de violações das 5 categorias em `run_all_checks`.
+
+### 5. Checklist de Saída do `qa-engineer` (`T-14`)
+
+- [x] Escrita restrita exclusivamente a `scripts/tests/test_ci_guardrails.py` e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] Sintaxe, indentação e contrato de `.github/workflows/ci.yml` revisados manualmente sem defeitos.
+- [x] Resolução dos achados `M-01` e `M-02` de `docs/REVIEW.md` confirmada por inspeção e testes automatizados.
+- [x] Suíte de guardrails executada (`15/15` testes passando, `0` falhas, `0` ignorados; `scripts/ci_guardrails.py` com `0` violações).
+- [ ] Execução final no PowerShell do usuário (`mvn -B -f backend/pom.xml verify` + `typecheck`, `lint`, `test`, `build` no frontend) confirmando código de saída `0` para fechamento definitivo de `CA-10`.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-13`) preservado integralmente.
+
+Status: PENDENTE (aguardando execução da validação final de backend e frontend no PowerShell pelo usuário)
