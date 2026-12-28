@@ -7,6 +7,7 @@ import {
   formatPercentagePtBr,
   isNegativeDecimal,
   isZeroDecimal,
+  shiftMonthYear,
 } from "./currency";
 
 function normalizeSpaces(value: string): string {
@@ -85,5 +86,13 @@ describe("currency formatters (BRL without float arithmetic)", () => {
     expect(formatMonthLabelPtBr("2026-12")).toBe("Dezembro de 2026");
     expect(formatMonthLabelPtBr("2026-13")).toBe("2026-13");
     expect(formatMonthLabelPtBr("invalid")).toBe("invalid");
+  });
+
+  it("shifts YYYY-MM month strings backward and forward across year boundaries", () => {
+    expect(shiftMonthYear("2026-04", -1)).toBe("2026-03");
+    expect(shiftMonthYear("2026-04", 1)).toBe("2026-05");
+    expect(shiftMonthYear("2026-01", -1)).toBe("2025-12");
+    expect(shiftMonthYear("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonthYear("invalid", 1)).toBe("invalid");
   });
 });

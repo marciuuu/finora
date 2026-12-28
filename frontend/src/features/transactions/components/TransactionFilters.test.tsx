@@ -97,6 +97,7 @@ describe("TransactionFilters", () => {
     const fromInput = screen.getByLabelText("De");
     expect(fromInput).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("alert")).toHaveTextContent(DATE_RANGE_ERROR_MESSAGE);
+    expect(screen.getByText("2 filtros ativos")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Limpar filtros/i }));
     expect(onClearFilters).toHaveBeenCalledTimes(1);

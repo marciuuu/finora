@@ -121,3 +121,17 @@ export function formatMonthLabelPtBr(month: string): string {
   const formatted = MONTH_PT_BR_FORMATTER.format(new Date(Date.UTC(year, monthNumber - 1, 1)));
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
+
+export function shiftMonthYear(month: string, deltaMonths: number): string {
+  const match = MONTH_YEAR_PATTERN.exec(month.trim());
+  if (!match) {
+    return month;
+  }
+
+  const year = Number.parseInt(match[1] ?? "2000", 10);
+  const monthNumber = Number.parseInt(match[2] ?? "1", 10);
+  const shifted = new Date(Date.UTC(year, monthNumber - 1 + deltaMonths, 1));
+  const nextYear = String(shifted.getUTCFullYear()).padStart(4, "0");
+  const nextMonth = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  return `${nextYear}-${nextMonth}`;
+}

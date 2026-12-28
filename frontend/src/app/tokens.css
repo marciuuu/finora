@@ -3,22 +3,34 @@
 
 @theme {
   /* === PALETA DE SUPERFÍCIES === */
-  --color-bg: #f7fcfa;
+  --color-bg: #eef5f2;
   --color-surface: #ffffff;
-  --color-surface-subtle: #e5f7f0;
+  --color-surface-subtle: #e3f4ec;
+  --color-surface-hover: #f4faf7;
   --color-surface-danger: #fff0eb;
   --color-surface-warning: #fff4e0;
 
+  /* === SUPERFÍCIE HERO (CARD ESCURO DE SALDO) === */
+  --color-surface-hero: #0e3d35;
+  --color-surface-hero-accent: #155147;
+  --color-border-hero: #1d6458;
+  --color-text-on-hero: #ffffff;
+  --color-text-on-hero-muted: #cbe4dc;
+  --color-cta-on-hero: #ffffff;
+  --color-cta-on-hero-hover: #e3f4ec;
+  --color-cta-on-hero-text: #0e3d35;
+  --color-focus-ring-on-hero: #9be7cf;
+
   /* === PALETA DE TEXTO === */
-  --color-text-primary: #203c38;
-  --color-text-secondary: #4a635d;
+  --color-text-primary: #1a332f;
+  --color-text-secondary: #435c56;
   --color-text-on-primary: #ffffff;
-  --color-text-on-primary-muted: #e5f7f0;
+  --color-text-on-primary-muted: #e3f4ec;
 
   /* === COR PRIMÁRIA (MARCA FINORA) === */
   --color-primary: #087d68;
-  --color-primary-strong: #176b5a;
-  --color-primary-hover: #115245;
+  --color-primary-strong: #135e4f;
+  --color-primary-hover: #0e4a3e;
 
   /* === ESTADOS SEMÂNTICOS (SEMPRE COM ÍCONE + TEXTO) === */
   --color-income: #087d68;
@@ -26,11 +38,26 @@
   --color-expense-strong: #992e33;
   --color-warning: #8a4b00;
 
-  /* === BORDAS E FOCO === */
-  --color-border-subtle: #ddeee8;
-  --color-border-control: #72837e;
-  --color-focus-ring: #176b5a;
-  --color-backdrop: rgba(21, 63, 53, 0.56);
+  /* === BORDAS, SOMBRAS E FOCO === */
+  --color-border-subtle: #d4e5de;
+  --color-border-control: #6b7d78;
+  --color-focus-ring: #135e4f;
+  --color-backdrop: rgba(14, 61, 53, 0.56);
+
+  --shadow-card: 0 1px 2px rgba(20, 48, 43, 0.05), 0 4px 12px rgba(20, 48, 43, 0.04);
+  --shadow-card-hover: 0 2px 6px rgba(20, 48, 43, 0.07), 0 8px 20px rgba(20, 48, 43, 0.06);
+  --shadow-hero: 0 4px 16px rgba(14, 61, 53, 0.2), 0 1px 3px rgba(14, 61, 53, 0.12);
+
+  /* === PALETA DE GRÁFICOS (DONUT DE CATEGORIAS) === */
+  --color-chart-1: #087d68;
+  --color-chart-2: #1f6f8b;
+  --color-chart-3: #d97706;
+  --color-chart-4: #b54747;
+  --color-chart-5: #5c54a4;
+  --color-chart-6: #2e8b57;
+  --color-chart-7: #9e4770;
+  --color-chart-8: #5b7570;
+  --color-chart-track: #e3f4ec;
 
   /* === TIPOGRAFIA (INTER) === */
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

@@ -311,7 +311,7 @@ export function TransactionsHistoryPage({
         )}
 
         {status === "success" && groupedTransactions.length === 0 && (
-          <div className="space-y-4 rounded-xl border border-border-subtle bg-surface p-6 text-center">
+          <div className="space-y-4 rounded-xl border border-border-subtle bg-surface p-8 text-center shadow-card">
             <p className="text-body text-text-secondary">
               {filtersActive
                 ? "Nenhuma movimentação encontrada para os filtros selecionados."

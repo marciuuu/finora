@@ -8,10 +8,13 @@ import type { AuthApi } from "../../auth/api/authApi";
 import { AuthProvider } from "../../auth/hooks/AuthProvider";
 import type { AuthResponse } from "../../auth/model/authSchemas";
 import type { CategoriesApi } from "../../transactions/api/categoriesApi";
-import type { CreateTransactionApi } from "../../transactions/api/transactionsApi";
+import type { TransactionsApi } from "../../transactions/api/transactionsApi";
+import type { TransactionPageResponse } from "../../transactions/model/transactionSchemas";
 import type { DashboardApi } from "../api/dashboardApi";
 import type { DashboardSummary } from "../model/dashboardSchemas";
 import { DashboardPage } from "./DashboardPage";
+
+const TODAY = "2026-04-12";
 
 const AUTH_RESPONSE: AuthResponse = {
   accessToken: "valid-token",
@@ -49,6 +52,53 @@ const EMPTY_SUMMARY: DashboardSummary = {
   expensesByCategory: [],
 };
 
+const RECENT_TRANSACTIONS_PAGE: TransactionPageResponse = {
+  items: [
+    {
+      id: "550e8400-e29b-41d4-a716-446655440201",
+      type: "EXPENSE",
+      amount: "89.90",
+      currency: "BRL",
+      category: {
+        id: "550e8400-e29b-41d4-a716-446655440002",
+        name: "Transporte",
+        iconKey: "car",
+      },
+      occurredAt: "2026-04-12",
+      description: "Corrida aeroporto",
+      createdAt: "2026-04-12T10:00:00Z",
+      updatedAt: "2026-04-12T10:00:00Z",
+    },
+    {
+      id: "550e8400-e29b-41d4-a716-446655440202",
+      type: "INCOME",
+      amount: "1500.00",
+      currency: "BRL",
+      category: {
+        id: "550e8400-e29b-41d4-a716-446655440007",
+        name: "Salário/Renda",
+        iconKey: "wallet",
+      },
+      occurredAt: "2026-04-11",
+      description: "Adiantamento salarial",
+      createdAt: "2026-04-11T09:00:00Z",
+      updatedAt: "2026-04-11T09:00:00Z",
+    },
+  ],
+  page: 0,
+  size: 5,
+  totalElements: 2,
+  totalPages: 1,
+};
+
+const EMPTY_RECENT_PAGE: TransactionPageResponse = {
+  items: [],
+  page: 0,
+  size: 5,
+  totalElements: 0,
+  totalPages: 0,
+};
+
 function createAuthApiMock(): AuthApi {
   return {
     login: vi.fn<AuthApi["login"]>(() => Promise.resolve(AUTH_RESPONSE)),
@@ -59,11 +109,28 @@ function createAuthApiMock(): AuthApi {
   };
 }
 
-function renderDashboard(api: DashboardApi, onAddExpense?: () => void) {
+function createDefaultRecentTransactionsApi(): Partial<TransactionsApi> {
+  return {
+    listTransactions: vi.fn<TransactionsApi["listTransactions"]>(() =>
+      Promise.resolve(RECENT_TRANSACTIONS_PAGE),
+    ),
+  };
+}
+
+function renderDashboard(
+  api: DashboardApi,
+  onAddExpense?: () => void,
+  transactionsApi: Partial<TransactionsApi> = createDefaultRecentTransactionsApi(),
+) {
   return render(
     <MemoryRouter>
       <AuthProvider api={createAuthApiMock()}>
-        <DashboardPage api={api} onAddExpense={onAddExpense} />
+        <DashboardPage
+          api={api}
+          transactionsApi={transactionsApi}
+          todayDate={TODAY}
+          onAddExpense={onAddExpense}
+        />
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -86,14 +153,17 @@ describe("DashboardPage", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("renders success state with balance, + income, - expense, categories, CTA >= 48dp, and passes axe", async () => {
+  it("renders success state with balance, + income, - expense, Donut chart, recent transactions, CTA >= 48dp, and passes axe", async () => {
     const user = userEvent.setup();
     const onAddExpense = vi.fn();
     const api: DashboardApi = {
       getSummary: vi.fn<DashboardApi["getSummary"]>(() => Promise.resolve(POPULATED_SUMMARY)),
     };
+    const listTransactions = vi.fn<TransactionsApi["listTransactions"]>(() =>
+      Promise.resolve(RECENT_TRANSACTIONS_PAGE),
+    );
 
-    const { container } = renderDashboard(api, onAddExpense);
+    const { container } = renderDashboard(api, onAddExpense, { listTransactions });
 
     await waitFor(() => {
       expect(screen.getByText("Abril de 2026")).toBeInTheDocument();
@@ -110,6 +180,24 @@ describe("DashboardPage", () => {
 
     expect(screen.getByText("Alimentação")).toBeInTheDocument();
     expect(screen.getByText("(42,74%)")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: /Gráfico de gastos por categoria/i }),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByText("Corrida aeroporto")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Adiantamento salarial")).toBeInTheDocument();
+    expect(screen.getByText(/-\s*R\$\s*89,90/)).toBeInTheDocument();
+    expect(screen.getByText(/\+\s*R\$\s*1\.500,00/)).toBeInTheDocument();
+    expect(listTransactions).toHaveBeenCalledWith(
+      { page: 0, size: 5 },
+      expect.any(AbortSignal),
+    );
+
+    const viewAllLink = screen.getByRole("link", { name: /Ver todas/i });
+    expect(viewAllLink).toHaveAttribute("href", "/transactions");
+    expect(viewAllLink.className).toContain("min-h-12");
 
     const ctaButton = screen.getByRole("button", { name: /Adicionar despesa/i });
     expect(ctaButton.className).toContain("min-h-12");
@@ -190,19 +278,25 @@ describe("DashboardPage", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("forwards explicit month prop to dashboard API", async () => {
-    const getSummary = vi.fn<DashboardApi["getSummary"]>(() =>
+  it("forwards explicit month prop and allows navigating months via interactive selector", async () => {
+    const user = userEvent.setup();
+    const getSummary = vi.fn<DashboardApi["getSummary"]>((requestedMonth) =>
       Promise.resolve({
         ...POPULATED_SUMMARY,
-        month: "2026-03",
+        month: requestedMonth ?? "2026-03",
       }),
     );
     const api: DashboardApi = { getSummary };
 
-    render(
+    const { container } = render(
       <MemoryRouter>
         <AuthProvider api={createAuthApiMock()}>
-          <DashboardPage api={api} month="2026-03" />
+          <DashboardPage
+            api={api}
+            transactionsApi={createDefaultRecentTransactionsApi()}
+            month="2026-03"
+            todayDate={TODAY}
+          />
         </AuthProvider>
       </MemoryRouter>,
     );
@@ -211,6 +305,57 @@ describe("DashboardPage", () => {
       expect(screen.getByText("Março de 2026")).toBeInTheDocument();
     });
     expect(getSummary).toHaveBeenCalledWith("2026-03", expect.any(AbortSignal));
+
+    const prevButton = screen.getByRole("button", { name: "Mês anterior" });
+    const nextButton = screen.getByRole("button", { name: "Próximo mês" });
+    expect(prevButton.className).toContain("min-h-12");
+    expect(nextButton.className).toContain("min-h-12");
+
+    await user.click(prevButton);
+    await waitFor(() => {
+      expect(screen.getByText("Fevereiro de 2026")).toBeInTheDocument();
+    });
+    expect(getSummary).toHaveBeenCalledWith("2026-02", expect.any(AbortSignal));
+
+    await user.click(screen.getByRole("button", { name: "Próximo mês" }));
+    await waitFor(() => {
+      expect(screen.getByText("Março de 2026")).toBeInTheDocument();
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("handles recent transactions loading, error with retry, and empty state passing axe", async () => {
+    const user = userEvent.setup();
+    let attempt = 0;
+    const listTransactions = vi.fn<TransactionsApi["listTransactions"]>(() => {
+      attempt += 1;
+      if (attempt === 1) {
+        return Promise.reject(new NetworkError());
+      }
+      return Promise.resolve(EMPTY_RECENT_PAGE);
+    });
+    const api: DashboardApi = {
+      getSummary: vi.fn<DashboardApi["getSummary"]>(() => Promise.resolve(POPULATED_SUMMARY)),
+    };
+
+    const { container } = renderDashboard(api, undefined, { listTransactions });
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Não foi possível carregar as movimentações.",
+      );
+    });
+    expect(await axe(container)).toHaveNoViolations();
+
+    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Você ainda não possui lançamentos recentes/i),
+      ).toBeInTheDocument();
+    });
+    expect(listTransactions).toHaveBeenCalledTimes(2);
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it("renders error state with retry button, recovers on retry, and passes axe", async () => {
@@ -261,8 +406,11 @@ describe("DashboardPage", () => {
         ]),
       ),
     };
-    const transactionsApi: CreateTransactionApi = {
-      createTransaction: vi.fn<CreateTransactionApi["createTransaction"]>(() =>
+    const transactionsApi: Partial<TransactionsApi> = {
+      listTransactions: vi.fn<TransactionsApi["listTransactions"]>(() =>
+        Promise.resolve(RECENT_TRANSACTIONS_PAGE),
+      ),
+      createTransaction: vi.fn<TransactionsApi["createTransaction"]>(() =>
         Promise.resolve({
           id: "550e8400-e29b-41d4-a716-446655440099",
           type: "EXPENSE",
@@ -284,6 +432,7 @@ describe("DashboardPage", () => {
             api={{ getSummary }}
             categoriesApi={categoriesApi}
             transactionsApi={transactionsApi}
+            todayDate={TODAY}
           />
         </AuthProvider>
       </MemoryRouter>,
@@ -343,8 +492,11 @@ describe("DashboardPage", () => {
         ),
       ),
     };
-    const transactionsApi: CreateTransactionApi = {
-      createTransaction: vi.fn<CreateTransactionApi["createTransaction"]>(() =>
+    const transactionsApi: Partial<TransactionsApi> = {
+      listTransactions: vi.fn<TransactionsApi["listTransactions"]>(() =>
+        Promise.resolve(RECENT_TRANSACTIONS_PAGE),
+      ),
+      createTransaction: vi.fn<TransactionsApi["createTransaction"]>(() =>
         Promise.resolve({
           id: "550e8400-e29b-41d4-a716-446655440100",
           type: "INCOME",
@@ -366,6 +518,7 @@ describe("DashboardPage", () => {
             api={{ getSummary }}
             categoriesApi={categoriesApi}
             transactionsApi={transactionsApi}
+            todayDate={TODAY}
           />
         </AuthProvider>
       </MemoryRouter>,

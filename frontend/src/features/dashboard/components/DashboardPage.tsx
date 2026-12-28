@@ -1,5 +1,11 @@
-import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+} from "lucide-react";
 import { AppLayout } from "../../../app/AppLayout";
 import { Alert, Button } from "../../../shared/components";
 import {
@@ -7,22 +13,40 @@ import {
   formatExpenseBrl,
   formatIncomeBrl,
   formatMonthLabelPtBr,
+  shiftMonthYear,
 } from "../../../shared/formatters/currency";
 import { useAuth } from "../../auth/hooks/useAuth";
 import type { CategoriesApi } from "../../transactions/api/categoriesApi";
-import type { CreateTransactionApi } from "../../transactions/api/transactionsApi";
+import {
+  transactionsApi as defaultTransactionsApi,
+  type TransactionsApi,
+} from "../../transactions/api/transactionsApi";
 import { TransactionModal } from "../../transactions/components/TransactionModal";
-import type { TransactionResponse } from "../../transactions/model/transactionSchemas";
+import {
+  useTransactionsList,
+  type TransactionsListStatus,
+} from "../../transactions/hooks/useTransactionsList";
+import {
+  getTodaySaoPauloDate,
+  type TransactionResponse,
+} from "../../transactions/model/transactionSchemas";
 import type { DashboardApi } from "../api/dashboardApi";
 import { useDashboardSummary } from "../hooks/useDashboardSummary";
-import { isDashboardEmpty, type DashboardSummary } from "../model/dashboardSchemas";
+import {
+  isDashboardEmpty,
+  type DashboardSummary,
+} from "../model/dashboardSchemas";
 import { CategorySummaryList } from "./CategorySummaryList";
+import { RecentTransactionsCard } from "./RecentTransactionsCard";
+
+const RECENT_TRANSACTIONS_LIMIT = 5;
 
 export interface DashboardPageProps {
   api?: DashboardApi;
   categoriesApi?: CategoriesApi;
-  transactionsApi?: CreateTransactionApi;
+  transactionsApi?: Partial<TransactionsApi>;
   month?: string;
+  todayDate?: string;
   onAddExpense?: () => void;
 }
 
@@ -34,21 +58,20 @@ function DashboardSkeleton() {
       className="space-y-6"
     >
       <span className="sr-only">Carregando painel financeiro...</span>
-      <div className="space-y-3 py-2">
-        <div className="h-4 w-28 animate-pulse rounded-full bg-border-subtle" />
-        <div className="h-10 w-52 animate-pulse rounded-lg bg-border-subtle" />
-        <div className="h-12 w-48 animate-pulse rounded-full bg-border-subtle" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="h-44 animate-pulse rounded-xl bg-border-subtle" />
+        <div className="h-44 animate-pulse rounded-xl bg-border-subtle" />
+        <div className="h-44 animate-pulse rounded-xl bg-border-subtle" />
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="h-28 animate-pulse rounded-xl bg-border-subtle" />
-        <div className="h-28 animate-pulse rounded-xl bg-border-subtle" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="h-80 animate-pulse rounded-xl bg-border-subtle" />
+        <div className="h-80 animate-pulse rounded-xl bg-border-subtle" />
       </div>
-      <div className="h-36 animate-pulse rounded-xl bg-border-subtle" />
     </div>
   );
 }
 
-function BalanceHero({
+function BalanceHeroCard({
   balance,
   action,
 }: {
@@ -56,10 +79,12 @@ function BalanceHero({
   action?: ReactNode;
 }) {
   return (
-    <div className="space-y-4">
-      <div className="space-y-1">
-        <p className="text-body-sm font-medium text-text-secondary">Saldo do mês</p>
-        <p className="text-display font-bold tracking-tight tabular-nums text-text-primary">
+    <div className="flex flex-col justify-between gap-5 rounded-xl border border-border-hero bg-surface-hero p-6 text-text-on-hero shadow-hero">
+      <div className="space-y-1.5">
+        <p className="text-body-sm font-medium text-text-on-hero-muted">
+          Saldo do mês
+        </p>
+        <p className="text-display font-bold tracking-tight tabular-nums text-text-on-hero">
           {formatCurrencyBrl(balance)}
         </p>
       </div>
@@ -68,33 +93,63 @@ function BalanceHero({
   );
 }
 
-function SummaryMetricCards({
-  totalIncome,
-  totalExpense,
+function HeroAddExpenseButton({
+  onAddExpense,
 }: {
-  totalIncome: string;
-  totalExpense: string;
+  onAddExpense?: () => void;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <div className="rounded-xl border border-border-subtle bg-surface p-5 space-y-3">
+    <button
+      type="button"
+      onClick={onAddExpense}
+      className="inline-flex min-h-12 min-w-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-cta-on-hero px-5 py-3 text-body-sm font-semibold text-cta-on-hero-text transition-colors hover:bg-cta-on-hero-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring-on-hero sm:w-auto"
+    >
+      <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <span>Adicionar despesa</span>
+    </button>
+  );
+}
+
+function SummaryKpiGrid({
+  balance,
+  totalIncome,
+  totalExpense,
+  onAddExpense,
+}: {
+  balance: string;
+  totalIncome: string;
+  totalExpense: string;
+  onAddExpense?: () => void;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <BalanceHeroCard
+        balance={balance}
+        action={<HeroAddExpenseButton onAddExpense={onAddExpense} />}
+      />
+
+      <div className="flex flex-col justify-between gap-4 rounded-xl border border-border-subtle bg-surface p-6 shadow-card">
         <div className="flex items-center gap-3">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-income">
+          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-income">
             <ArrowDown className="h-5 w-5" aria-hidden="true" />
           </span>
-          <span className="text-body-sm font-semibold text-text-secondary">Receitas</span>
+          <span className="text-body-sm font-semibold text-text-secondary">
+            Receitas
+          </span>
         </div>
         <p className="text-h1 font-bold tracking-tight tabular-nums text-income">
           {formatIncomeBrl(totalIncome)}
         </p>
       </div>
 
-      <div className="rounded-xl border border-border-subtle bg-surface p-5 space-y-3">
+      <div className="flex flex-col justify-between gap-4 rounded-xl border border-border-subtle bg-surface p-6 shadow-card">
         <div className="flex items-center gap-3">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-danger text-expense">
+          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-danger text-expense">
             <ArrowUp className="h-5 w-5" aria-hidden="true" />
           </span>
-          <span className="text-body-sm font-semibold text-text-secondary">Despesas</span>
+          <span className="text-body-sm font-semibold text-text-secondary">
+            Despesas
+          </span>
         </div>
         <p className="text-h1 font-bold tracking-tight tabular-nums text-expense">
           {formatExpenseBrl(totalExpense)}
@@ -104,43 +159,86 @@ function SummaryMetricCards({
   );
 }
 
-function AddExpenseCta({
-  onAddExpense,
-  compact = false,
+function MonthSelector({
+  month,
+  isLoading,
+  onSelectMonth,
 }: {
-  onAddExpense?: () => void;
-  compact?: boolean;
+  month: string;
+  isLoading: boolean;
+  onSelectMonth: (nextMonth: string) => void;
 }) {
   return (
-    <Button
-      variant="primary"
-      fullWidth={!compact}
-      className={compact ? "w-full sm:w-auto" : undefined}
-      onClick={onAddExpense}
+    <div
+      role="group"
+      aria-label="Selecionar mês de referência"
+      className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface p-1 shadow-card"
     >
-      <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
-      <span>Adicionar despesa</span>
-    </Button>
+      <button
+        type="button"
+        aria-label="Mês anterior"
+        disabled={isLoading}
+        onClick={() => {
+          onSelectMonth(shiftMonthYear(month, -1));
+        }}
+        className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-surface-subtle hover:text-primary-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <ChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
+      </button>
+
+      <span className="min-w-36 px-2 text-center text-body-sm font-semibold text-text-primary">
+        {formatMonthLabelPtBr(month)}
+      </span>
+
+      <button
+        type="button"
+        aria-label="Próximo mês"
+        disabled={isLoading}
+        onClick={() => {
+          onSelectMonth(shiftMonthYear(month, 1));
+        }}
+        className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center rounded-full text-text-secondary transition-colors hover:bg-surface-subtle hover:text-primary-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 
 function DashboardContent({
   summary,
+  recentStatus,
+  recentItems,
+  recentErrorMessage,
+  todayDate,
+  onRetryRecent,
   onAddExpense,
 }: {
   summary: DashboardSummary;
+  recentStatus: TransactionsListStatus;
+  recentItems: ReadonlyArray<TransactionResponse>;
+  recentErrorMessage: string | null;
+  todayDate: string;
+  onRetryRecent: () => void;
   onAddExpense?: () => void;
 }) {
   if (isDashboardEmpty(summary)) {
     return (
       <div className="space-y-6">
-        <BalanceHero balance={summary.balance} />
-        <div className="rounded-xl border border-border-subtle bg-surface p-6 text-center space-y-4">
+        <BalanceHeroCard balance={summary.balance} />
+        <div className="space-y-4 rounded-xl border border-border-subtle bg-surface p-8 text-center shadow-card">
           <p className="text-body text-text-secondary">
             Você ainda não registrou movimentações neste mês.
           </p>
           <div className="flex justify-center">
-            <AddExpenseCta onAddExpense={onAddExpense} compact />
+            <Button
+              variant="primary"
+              className="w-full sm:w-auto"
+              onClick={onAddExpense}
+            >
+              <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>Adicionar despesa</span>
+            </Button>
           </div>
         </div>
       </div>
@@ -148,16 +246,29 @@ function DashboardContent({
   }
 
   return (
-    <div className="space-y-8">
-      <BalanceHero
+    <div className="space-y-6">
+      <SummaryKpiGrid
         balance={summary.balance}
-        action={<AddExpenseCta onAddExpense={onAddExpense} compact />}
-      />
-      <SummaryMetricCards
         totalIncome={summary.totalIncome}
         totalExpense={summary.totalExpense}
+        onAddExpense={onAddExpense}
       />
-      <CategorySummaryList items={summary.expensesByCategory} />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
+        <CategorySummaryList
+          items={summary.expensesByCategory}
+          totalExpense={summary.totalExpense}
+        />
+
+        <RecentTransactionsCard
+          status={recentStatus}
+          items={recentItems}
+          errorMessage={recentErrorMessage}
+          todayDate={todayDate}
+          onRetry={onRetryRecent}
+          onAddExpense={onAddExpense}
+        />
+      </div>
     </div>
   );
 }
@@ -167,10 +278,44 @@ export function DashboardPage({
   categoriesApi,
   transactionsApi,
   month,
+  todayDate: explicitTodayDate,
   onAddExpense,
 }: DashboardPageProps) {
   const { user, logout } = useAuth();
-  const { status, summary, errorMessage, reload } = useDashboardSummary({ api, month });
+  const todayDate = explicitTodayDate ?? getTodaySaoPauloDate();
+
+  const [selectedMonth, setSelectedMonth] = useState<string | undefined>(month);
+  const effectiveMonth = selectedMonth ?? month;
+
+  const { status, summary, errorMessage, reload } = useDashboardSummary({
+    api,
+    month: effectiveMonth,
+  });
+
+  const listTransactionsFn = transactionsApi?.listTransactions;
+  const listApi = useMemo(
+    () =>
+      listTransactionsFn
+        ? { listTransactions: listTransactionsFn }
+        : defaultTransactionsApi,
+    [listTransactionsFn],
+  );
+
+  const shouldLoadRecent =
+    status === "success" && summary !== null && !isDashboardEmpty(summary);
+
+  const {
+    status: recentStatus,
+    data: recentData,
+    errorMessage: recentErrorMessage,
+    reload: reloadRecent,
+  } = useTransactionsList({
+    page: 0,
+    size: RECENT_TRANSACTIONS_LIMIT,
+    enabled: shouldLoadRecent,
+    api: listApi,
+  });
+
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -185,9 +330,14 @@ export function DashboardPage({
 
   function handleTransactionSaved(transaction: TransactionResponse): void {
     setIsTransactionModalOpen(false);
-    setSuccessMessage(transaction.type === "INCOME" ? "Receita salva" : "Despesa salva");
+    setSuccessMessage(
+      transaction.type === "INCOME" ? "Receita salva" : "Despesa salva",
+    );
     reload();
+    reloadRecent();
   }
+
+  const displayedMonth = summary?.month ?? effectiveMonth;
 
   return (
     <AppLayout
@@ -197,17 +347,20 @@ export function DashboardPage({
       }}
     >
       <section aria-labelledby="dashboard-heading" className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <h1
             id="dashboard-heading"
             className="text-h1 font-bold tracking-tight text-text-primary"
           >
             Painel financeiro
           </h1>
-          {summary && (
-            <p className="inline-flex items-center rounded-full border border-border-subtle bg-surface px-3.5 py-1.5 text-body-sm font-medium text-text-secondary">
-              {formatMonthLabelPtBr(summary.month)}
-            </p>
+
+          {displayedMonth && (
+            <MonthSelector
+              month={displayedMonth}
+              isLoading={status === "loading"}
+              onSelectMonth={setSelectedMonth}
+            />
           )}
         </div>
 
@@ -230,7 +383,15 @@ export function DashboardPage({
         )}
 
         {status === "success" && summary && (
-          <DashboardContent summary={summary} onAddExpense={handleOpenAddExpense} />
+          <DashboardContent
+            summary={summary}
+            recentStatus={recentStatus}
+            recentItems={recentData?.items ?? []}
+            recentErrorMessage={recentErrorMessage}
+            todayDate={todayDate}
+            onRetryRecent={reloadRecent}
+            onAddExpense={handleOpenAddExpense}
+          />
         )}
       </section>
 

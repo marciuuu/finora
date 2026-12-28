@@ -38,11 +38,11 @@ function BrandWordmark() {
     <span className="inline-flex items-center gap-2.5">
       <span
         aria-hidden="true"
-        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-body font-bold text-primary"
+        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-hero text-body font-bold text-text-on-hero shadow-card"
       >
         F
       </span>
-      <span className="text-h2 font-bold tracking-tight text-primary">Finora</span>
+      <span className="text-h2 font-bold tracking-tight text-text-primary">Finora</span>
     </span>
   );
 }
@@ -61,11 +61,11 @@ export function AppLayout({ children, userName, onLogout }: AppLayoutProps) {
         aria-label="Menu lateral"
         className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-border-subtle md:bg-surface"
       >
-        <div className="px-6 py-6">
+        <div className="border-b border-border-subtle px-6 py-5">
           <BrandWordmark />
         </div>
 
-        <nav aria-label="Navegação principal" className="flex-1 space-y-1.5 px-4 py-2">
+        <nav aria-label="Navegação principal" className="flex-1 space-y-1.5 px-4 py-5">
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.to}
@@ -76,8 +76,8 @@ export function AppLayout({ children, userName, onLogout }: AppLayoutProps) {
                   "flex min-h-12 items-center gap-3 rounded-full px-4 py-3 text-body-sm font-semibold transition-colors",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                   isActive
-                    ? "bg-surface-subtle text-primary"
-                    : "text-text-secondary hover:bg-bg hover:text-text-primary",
+                    ? "bg-surface-subtle text-primary-strong ring-1 ring-border-subtle"
+                    : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
                 ].join(" ")
               }
             >
@@ -86,35 +86,46 @@ export function AppLayout({ children, userName, onLogout }: AppLayoutProps) {
             </NavLink>
           ))}
         </nav>
+
+        <div className="border-t border-border-subtle px-5 py-4">
+          <p className="text-caption font-semibold uppercase tracking-wider text-text-secondary">
+            Conta pessoal
+          </p>
+          <p className="mt-0.5 text-caption text-text-secondary">
+            Moeda padrão: BRL (R$)
+          </p>
+        </div>
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col md:pl-64">
-        <header className="sticky top-0 z-20 border-b border-border-subtle bg-surface md:border-b-0 md:bg-bg">
-          <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-5 py-3 md:px-8 md:pb-2 md:pt-5">
+        <header className="sticky top-0 z-20 border-b border-border-subtle bg-surface/95 backdrop-blur-sm md:border-b-0 md:bg-bg/95">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-3 md:px-8 md:pb-2 md:pt-5">
             <div className="md:hidden">
               <BrandWordmark />
             </div>
 
-            <div className="ml-auto flex items-center gap-2">
-              {userName && (
-                <div className="flex items-center gap-2.5 pr-1">
+            <div className="ml-auto flex items-center gap-3 md:ml-0 md:flex-1 md:justify-between">
+              {userName ? (
+                <div className="flex items-center gap-2.5 pr-1 md:pr-0">
                   <span
                     aria-hidden="true"
-                    className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-surface text-caption font-bold text-primary sm:inline-flex"
+                    className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-surface text-caption font-bold text-primary-strong shadow-card sm:inline-flex"
                   >
                     {getUserInitials(userName)}
                   </span>
-                  <span className="hidden text-body-sm font-medium text-text-secondary sm:inline">
+                  <span className="hidden text-body-sm font-semibold text-text-primary sm:inline">
                     Olá, {userName}
                   </span>
                 </div>
+              ) : (
+                <span aria-hidden="true" />
               )}
 
               {onLogout && (
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full px-4 py-2 text-body-sm font-semibold text-text-secondary transition-colors hover:bg-surface-subtle hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring cursor-pointer"
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full border border-transparent px-4 py-2 text-body-sm font-semibold text-text-secondary transition-colors hover:border-border-subtle hover:bg-surface hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring cursor-pointer"
                 >
                   <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
                   <span>Sair</span>
@@ -126,7 +137,7 @@ export function AppLayout({ children, userName, onLogout }: AppLayoutProps) {
 
         <main
           id="main-content"
-          className="mx-auto w-full max-w-4xl flex-1 px-5 pb-24 pt-6 md:px-8 md:pb-10 md:pt-4"
+          className="mx-auto w-full max-w-6xl flex-1 px-5 pb-24 pt-6 md:px-8 md:pb-12 md:pt-4"
         >
           {children}
         </main>
@@ -134,7 +145,7 @@ export function AppLayout({ children, userName, onLogout }: AppLayoutProps) {
 
       <nav
         aria-label="Navegação inferior"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border-subtle bg-surface md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border-subtle bg-surface shadow-card md:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-2 gap-2 px-4 py-2">
           {NAV_ITEMS.map((item) => (
@@ -147,8 +158,8 @@ export function AppLayout({ children, userName, onLogout }: AppLayoutProps) {
                   "flex min-h-12 items-center justify-center gap-2 rounded-full px-4 py-2 text-body-sm font-semibold transition-colors",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                   isActive
-                    ? "bg-surface-subtle text-primary"
-                    : "text-text-secondary hover:bg-bg hover:text-text-primary",
+                    ? "bg-surface-subtle text-primary-strong ring-1 ring-border-subtle"
+                    : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
                 ].join(" ")
               }
             >
