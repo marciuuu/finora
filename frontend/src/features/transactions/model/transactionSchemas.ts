@@ -62,6 +62,16 @@ export const transactionResponseSchema = z.object({
 
 export type TransactionResponse = z.infer<typeof transactionResponseSchema>;
 
+export const transactionPageResponseSchema = z.object({
+  items: z.array(transactionResponseSchema),
+  page: z.number().int().min(0),
+  size: z.number().int().min(1),
+  totalElements: z.number().int().min(0),
+  totalPages: z.number().int().min(0),
+});
+
+export type TransactionPageResponse = z.infer<typeof transactionPageResponseSchema>;
+
 export const transactionDraftSchema = z.object({
   type: transactionTypeSchema,
   amount: z.string(),
@@ -78,6 +88,23 @@ export interface CreateTransactionRequest {
   categoryId: string;
   occurredAt: string;
   description?: string;
+}
+
+export interface UpdateTransactionRequest {
+  type: TransactionType;
+  amount: string;
+  categoryId: string;
+  occurredAt: string;
+  description: string | null;
+}
+
+export interface ListTransactionsParams {
+  from?: string;
+  to?: string;
+  categoryId?: string;
+  type?: TransactionType;
+  page?: number;
+  size?: number;
 }
 
 export function getTodaySaoPauloDate(now: Date = new Date()): string {

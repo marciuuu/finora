@@ -1,6 +1,9 @@
 import { useCallback, useRef, useState } from "react";
 import { ApiError, NetworkError } from "../../../shared/api/problemDetail";
-import { transactionsApi, type TransactionsApi } from "../api/transactionsApi";
+import {
+  transactionsApi,
+  type CreateTransactionApi,
+} from "../api/transactionsApi";
 import type {
   CreateTransactionRequest,
   TransactionResponse,
@@ -23,7 +26,7 @@ export interface TransactionSubmitError {
 }
 
 export interface UseCreateTransactionOptions {
-  api?: TransactionsApi;
+  api?: CreateTransactionApi;
   generateIdempotencyKey?: () => string;
 }
 

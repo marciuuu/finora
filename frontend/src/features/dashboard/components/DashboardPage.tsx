@@ -10,7 +10,7 @@ import {
 } from "../../../shared/formatters/currency";
 import { useAuth } from "../../auth/hooks/useAuth";
 import type { CategoriesApi } from "../../transactions/api/categoriesApi";
-import type { TransactionsApi } from "../../transactions/api/transactionsApi";
+import type { CreateTransactionApi } from "../../transactions/api/transactionsApi";
 import { TransactionModal } from "../../transactions/components/TransactionModal";
 import type { TransactionResponse } from "../../transactions/model/transactionSchemas";
 import type { DashboardApi } from "../api/dashboardApi";
@@ -21,7 +21,7 @@ import { CategorySummaryList } from "./CategorySummaryList";
 export interface DashboardPageProps {
   api?: DashboardApi;
   categoriesApi?: CategoriesApi;
-  transactionsApi?: TransactionsApi;
+  transactionsApi?: CreateTransactionApi;
   month?: string;
   onAddExpense?: () => void;
 }

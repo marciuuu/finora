@@ -1239,3 +1239,66 @@ Status: APROVADO
 - [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-11`) preservado integralmente.
 
 Status: APROVADO
+
+---
+
+## T-13 — Histórico de Movimentações (Filtros, Paginação, Edição e Exclusão Segura)
+
+- **Data:** 2026-12-28
+- **Requisitos:** `RF-04`, `RF-08`, `RF-09`, `RF-10`, `RNF-04`, `RNF-06`, `CA-09` (Modo: `Teste Pós-Implementação`)
+- **Ressalva de `docs/REVIEW.md` validada em testes:** `M-01` (`useEditTransactionDraft` isolando rascunho de edição em `sessionStorage` sob `finora:transaction-draft:edit:<id>`, sem afetar `finora_transaction_draft_v1`, restaurando após remontagem, limpando ao reverter ao baseline/descartar/salvar `PATCH` e isolando trocas dinâmicas de `transactionId`).
+
+### 1. Execução da Suíte de Testes e Qualidade
+
+- **Restrição operacional (Windows):** Conforme instrução explícita do usuário, nenhum comando `npm`, `npx`, `tsc`, `eslint`, `vitest` ou `build` foi executado nesta sessão.
+- **Comandos pendentes de execução no PowerShell externo do usuário:**
+  ```powershell
+  npm --prefix frontend run typecheck
+  npm --prefix frontend run lint
+  npm --prefix frontend test
+  npm --prefix frontend run build
+  ```
+- **Varredura estática executada:** `Select-String` em `frontend/src/features/transactions/` (excluindo `*.test.*`) confirmou **0 ocorrências** de `any`, `dangerouslySetInnerHTML`, `innerHTML`, `eval(`, `@ts-ignore`, `localStorage`, `parseFloat` ou `Number(`.
+
+### 2. Matriz de Validação do DoD (`T-13`), `SPEC.md` e `M-01`
+
+| Critério do DoD / Requisito | Cobertura de Testes / Evidência | Resultado (Análise Estática + Cobertura de Testes) | Status |
+| :--- | :--- | :--- | :--- |
+| Listagem paginada ordenada por data/criação com os 4 estados (`loading` com `aria-busy="true"`, `empty`, `error` + `"Tentar novamente"`, `success`) (`RF-08`, `RNF-04`) | `transactionHistoryModel.test.ts` (6), `transactionsApi.test.ts` (7), `useTransactionsList.test.ts` (8), `TransactionsHistoryPage.test.tsx` (8) | Valida contrato paginado 0-based (`page`, `size`, `totalElements`, `totalPages`), agrupamento por `Hoje`/`Ontem` (virada de mês, ano bissexto e virada de ano)/`dd/MM/yyyy` preservando ordem da API, skeleton `aria-busy="true"`, empty state sem filtros e com filtros ativos, recuperação de erro via `"Tentar novamente"`, paginação `Anterior`/`Próxima` e recuo automático ao excluir último item de página `> 0`. | **COBERTO (aguardando execução)** |
+| Filtros por período (`from`/`to`), categoria (`categoryId`), tipo (`EXPENSE`/`INCOME`) e busca local sem inventar parâmetros de API (`RF-04`, `RF-08`) | `transactionHistoryModel.test.ts` (6), `TransactionFilters.test.tsx` (4), `TransactionsHistoryPage.test.tsx` (8) | Valida `from > to` exibindo `DATE_RANGE_ERROR_MESSAGE` inline (`aria-invalid="true"`) sem disparar `GET`, filtro por tipo (`Todas`/`Receitas (+)`/`Despesas (-)`), filtro por categoria com reset para `page: 0`, estados `loading`/`error` de categorias com retry, busca local acento-insensível e limpeza completa via `"Limpar filtros"`. | **COBERTO (aguardando execução)** |
+| Prevenção de race conditions e estados obsoletos em listagem, edição e exclusão (`RF-08`, `RF-09`, `RF-10`) | `useTransactionsList.test.ts` (8), `useUpdateTransaction.test.ts` (3), `useDeleteTransaction.test.ts` (3) | Valida cancelamento via `AbortController` na troca rápida de filtros, na transição `enabled: true -> false` e no unmount; descarte de respostas e erros tardios fora de ordem (`NetworkError` de requisição substituída); bloqueio de chamadas concorrentes duplicadas (`inFlightRef`) em `PATCH` e `DELETE`. | **COBERTO (aguardando execução)** |
+| Edição via `PATCH /api/v1/transactions/{id}` preservando validações, `description: null` explícito e resolução de **`M-01`** (`RF-07`, `RF-09`, `RNF-06`) | `useTransactionDraft.test.ts` (10), `useUpdateTransaction.test.ts` (3), `TransactionModal.test.tsx` (13), `TransactionsHistoryPage.test.tsx` (8) | Valida isolamento de `sessionStorage` por `finora:transaction-draft:edit:<id>` sem interferir em `finora_transaction_draft_v1`, restauração pós-remontagem, troca dinâmica de `transactionId`, limpeza ao reverter/descartar/salvar, `setType` em edição (`Editar receita`), envio explícito de `description: null`, recuperação de `NetworkError` via `"Tentar novamente"`, erro `404`/`422` e anúncio `"Lançamento atualizado"`. | **COBERTO (aguardando execução)** |
+| Exclusão segura via `DELETE /api/v1/transactions/{id}` exigindo diálogo `"Excluir lançamento?"`, feedback `"Lançamento excluído"` e tratamento de falhas (`RF-10`) | `DeleteConfirmDialog.test.tsx` (3), `useDeleteTransaction.test.ts` (3), `TransactionsHistoryPage.test.tsx` (8) | Valida `alertdialog` com foco inicial em `"Cancelar"`, bloqueio de backdrop e `Escape` durante exclusão (`isDeleting`), resumo formatado para despesa e receita sem descrição, manutenção do diálogo aberto com alerta inline em erro de `DELETE` (permitindo retry), anúncio `"Lançamento excluído"` e recarga da lista. | **COBERTO (aguardando execução)** |
+| Acessibilidade WCAG 2.2 AA (`vitest-axe` 0 violações, sinais `+`/`-` + rótulos textuais, alvos `>= 48x48 dp`, zero `float`) (`RNF-04`, `RNF-06`, `CA-09`) | `DeleteConfirmDialog.test.tsx`, `TransactionFilters.test.tsx`, `TransactionModal.test.tsx`, `TransactionsHistoryPage.test.tsx`, `transactionHistoryModel.test.ts` | Valida `vitest-axe` em todos os estados (`success`, `empty`, `empty` filtrado, `error`, edição, exclusão com erro, filtros em `loading`/`error`/inválido); verifica alvos `min-h-12`/`min-w-12` (`>= 48dp`) em ações de linha, filtros e diálogos; confirma formatação decimal sem float acima de `Number.MAX_SAFE_INTEGER`. | **COBERTO (aguardando execução)** |
+
+### 3. Melhorias Aplicadas pelo `qa-engineer` (Exclusivamente em arquivos de teste do frontend)
+
+1. **`frontend/src/features/transactions/model/transactionHistoryModel.test.ts` (ampliação de fronteiras):**
+   - Adicionadas fronteiras de ano bissexto (`2024-02-29` -> `"Ontem"`), virada de ano (`2025-12-31` -> `"Ontem"`), fallback para datas malformadas, coleção vazia em `groupTransactionsByDate`, busca com espaços externos/acentos/sem correspondência, todos os campos de `hasActiveFilters` e formatação decimal acima de `Number.MAX_SAFE_INTEGER` (`9007199254740993.99` -> `9007199254740993,99`).
+2. **`frontend/src/features/transactions/api/transactionsApi.test.ts` (+2 testes + ampliação, total 7):**
+   - Adicionados testes para `listTransactions()` sem query params / objeto vazio com validação de headers (`Authorization`, `X-Requested-With`, `credentials: "include"`), repasse de `AbortSignal` em `DELETE`/`PATCH`, e rejeição de respostas paginadas e `PATCH` malformadas via contrato Zod.
+3. **`frontend/src/features/transactions/hooks/useTransactionsList.test.ts` (+3 testes, total 8):**
+   - Adicionados testes para descarte de `NetworkError` tardio fora de ordem de requisição substituída (race condition), transição `enabled: true -> false -> true` com abort imediato, e mapeamento de erros `422` vs `500` sem vazamento de detalhes internos.
+4. **`frontend/src/features/transactions/hooks/useUpdateTransaction.test.ts` (+1 teste + ampliação, total 3):**
+   - Adicionado teste cobrindo `400` com `detail` vazio, `429` sem `retryAfterSeconds`, `500` retryable, flags `isRetryable` e `resetError()`.
+5. **`frontend/src/features/transactions/hooks/useDeleteTransaction.test.ts` (+1 teste, total 3):**
+   - Adicionado teste cobrindo `429` sem `retryAfterSeconds`, `500` fallback e `resetError()`.
+6. **`frontend/src/features/transactions/hooks/useTransactionDraft.test.ts` (+1 teste + ampliação em `useEditTransactionDraft` / `M-01`, total 10):**
+   - Adicionado teste de `setType` em edição, troca dinâmica de `transactionId` via `rerender` garantindo isolamento total entre transações e fechamento (`null`), além de fallback para schema inválido em `sessionStorage`.
+7. **`frontend/src/features/transactions/components/DeleteConfirmDialog.test.tsx` (+1 teste, total 3):**
+   - Adicionado teste para receita sem descrição (`+ R$` + fallback de categoria), bloqueio de clique no backdrop, alvos `>= 48dp` (`min-h-12`), `vitest-axe` e desmontagem quando `open={false}`.
+8. **`frontend/src/features/transactions/components/TransactionFilters.test.tsx` (+1 teste + ampliação, total 4):**
+   - Adicionado `vitest-axe` no estado `categoriesStatus="error"` e novo teste cobrindo `categoriesStatus="loading"`, alvos `>= 48dp` (`min-h-12`) nos pills e select, e `vitest-axe`.
+9. **`frontend/src/features/transactions/components/TransactionModal.test.tsx` (+2 testes de edição, total 13):**
+   - Adicionados testes para fechamento imediato sem `DiscardDraftDialog` quando modal de edição está intocado, envio explícito de `description: null` ao limpar descrição no `PATCH`, alternância de tipo em edição (`Editar receita`), recuperação de `NetworkError` via `"Tentar novamente"`, erro `404` e `vitest-axe`.
+10. **`frontend/src/features/transactions/components/TransactionsHistoryPage.test.tsx` (+2 testes, total 8):**
+    - Adicionados testes para reset de `page: 0` ao filtrar por categoria, empty state filtrado com `"Limpar filtros"`, alvos `>= 48x48 dp` (`min-h-12 min-w-12`) nas ações de linha, fallback de título para transação sem descrição, falha de `DELETE` mantendo diálogo aberto com retry + `vitest-axe`, e criação de nova despesa a partir da tela de Movimentações.
+
+### 4. Checklist de Saída do `qa-engineer` (`T-13`)
+
+- [x] Escrita restrita exclusivamente a arquivos de teste (`*.test.ts`/`*.test.tsx`) e `docs/QA-REPORT.md` (zero alterações em código de produção).
+- [x] 100% dos critérios do DoD da `T-13`, `SPEC.md` (`RF-04`, `RF-08`..`RF-10`, `RNF-04`, `RNF-06`, `CA-09`) e achado `M-01` de `docs/REVIEW.md` mapeados para testes automatizados.
+- [ ] Execução da suíte completa no PowerShell do usuário (`typecheck`, `lint`, `vitest`, `build`) confirmando **0 falhas e 0 ignorados** para encerramento final.
+- [x] Histórico anterior de `docs/QA-REPORT.md` (`T-01`..`T-12`) preservado integralmente.
+
+Status: PENDENTE (aguardando execução da suíte no PowerShell pelo usuário)

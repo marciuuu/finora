@@ -8,7 +8,7 @@ import type { AuthApi } from "../../auth/api/authApi";
 import { AuthProvider } from "../../auth/hooks/AuthProvider";
 import type { AuthResponse } from "../../auth/model/authSchemas";
 import type { CategoriesApi } from "../../transactions/api/categoriesApi";
-import type { TransactionsApi } from "../../transactions/api/transactionsApi";
+import type { CreateTransactionApi } from "../../transactions/api/transactionsApi";
 import type { DashboardApi } from "../api/dashboardApi";
 import type { DashboardSummary } from "../model/dashboardSchemas";
 import { DashboardPage } from "./DashboardPage";
@@ -261,8 +261,8 @@ describe("DashboardPage", () => {
         ]),
       ),
     };
-    const transactionsApi: TransactionsApi = {
-      createTransaction: vi.fn<TransactionsApi["createTransaction"]>(() =>
+    const transactionsApi: CreateTransactionApi = {
+      createTransaction: vi.fn<CreateTransactionApi["createTransaction"]>(() =>
         Promise.resolve({
           id: "550e8400-e29b-41d4-a716-446655440099",
           type: "EXPENSE",
@@ -343,8 +343,8 @@ describe("DashboardPage", () => {
         ),
       ),
     };
-    const transactionsApi: TransactionsApi = {
-      createTransaction: vi.fn<TransactionsApi["createTransaction"]>(() =>
+    const transactionsApi: CreateTransactionApi = {
+      createTransaction: vi.fn<CreateTransactionApi["createTransaction"]>(() =>
         Promise.resolve({
           id: "550e8400-e29b-41d4-a716-446655440100",
           type: "INCOME",

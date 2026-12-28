@@ -5,15 +5,17 @@ import type { CategoryItem, TransactionType } from "../model/transactionSchemas"
 export type CategoriesLoadStatus = "idle" | "loading" | "success" | "error";
 
 export interface UseCategoriesOptions {
-  type: TransactionType;
+  type?: TransactionType;
   enabled: boolean;
   api?: CategoriesApi;
 }
 
+type CategoryFilterKey = TransactionType | "ALL";
+
 interface CategoriesState {
   status: CategoriesLoadStatus;
   items: CategoryItem[];
-  loadedType: TransactionType | null;
+  loadedKey: CategoryFilterKey | null;
 }
 
 function isAbortError(error: unknown): boolean {
@@ -25,11 +27,12 @@ export function useCategories({
   enabled,
   api = categoriesApi,
 }: UseCategoriesOptions) {
+  const targetKey: CategoryFilterKey = type ?? "ALL";
   const [reloadCounter, setReloadCounter] = useState(0);
   const [state, setState] = useState<CategoriesState>({
     status: enabled ? "loading" : "idle",
     items: [],
-    loadedType: null,
+    loadedKey: null,
   });
 
   const reload = useCallback(() => {
@@ -44,18 +47,18 @@ export function useCategories({
     const controller = new AbortController();
     let isActive = true;
 
-    setState({ status: "loading", items: [], loadedType: type });
+    setState({ status: "loading", items: [], loadedKey: targetKey });
 
     api
       .listCategories(type, controller.signal)
       .then((items) => {
         if (isActive) {
-          setState({ status: "success", items, loadedType: type });
+          setState({ status: "success", items, loadedKey: targetKey });
         }
       })
       .catch((error: unknown) => {
         if (isActive && !isAbortError(error)) {
-          setState({ status: "error", items: [], loadedType: type });
+          setState({ status: "error", items: [], loadedKey: targetKey });
         }
       });
 
@@ -63,13 +66,13 @@ export function useCategories({
       isActive = false;
       controller.abort();
     };
-  }, [api, enabled, type, reloadCounter]);
+  }, [api, enabled, targetKey, type, reloadCounter]);
 
   if (!enabled) {
     return { status: "idle" as const, items: [], reload };
   }
 
-  if (state.loadedType !== type) {
+  if (state.loadedKey !== targetKey) {
     return { status: "loading" as const, items: [], reload };
   }
 

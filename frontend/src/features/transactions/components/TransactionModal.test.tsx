@@ -4,8 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { ApiError, NetworkError } from "../../../shared/api/problemDetail";
 import type { CategoriesApi } from "../api/categoriesApi";
-import type { TransactionsApi } from "../api/transactionsApi";
-import { TRANSACTION_DRAFT_STORAGE_KEY } from "../hooks/useTransactionDraft";
+import type { CreateTransactionApi, TransactionsApi } from "../api/transactionsApi";
+import {
+  getEditTransactionDraftStorageKey,
+  TRANSACTION_DRAFT_STORAGE_KEY,
+} from "../hooks/useTransactionDraft";
 import type { CategoryItem, TransactionResponse } from "../model/transactionSchemas";
 import { TransactionModal } from "./TransactionModal";
 
@@ -69,8 +72,8 @@ describe("TransactionModal", () => {
     const onClose = vi.fn();
     const onSuccess = vi.fn();
     const categoriesApi = createCategoriesApiMock();
-    const transactionsApi: TransactionsApi = {
-      createTransaction: vi.fn<TransactionsApi["createTransaction"]>(),
+    const transactionsApi: CreateTransactionApi = {
+      createTransaction: vi.fn<CreateTransactionApi["createTransaction"]>(),
     };
 
     const { container } = render(
@@ -527,5 +530,287 @@ describe("TransactionModal", () => {
     expect(
       screen.getByRole("alertdialog", { name: "Descartar o preenchimento?" }),
     ).toBeInTheDocument();
+  });
+
+  it("persists and restores edit draft in sessionStorage isolated from create draft, and clears it on discard", async () => {
+    const user = userEvent.setup();
+    const categoriesApi = createCategoriesApiMock();
+    const onClose = vi.fn();
+    const editStorageKey = getEditTransactionDraftStorageKey(CREATED_EXPENSE.id);
+    const createDraftValue = JSON.stringify({
+      type: "EXPENSE",
+      amount: "199,00",
+      categoryId: FOOD_CATEGORY_ID,
+      occurredAt: TODAY,
+      description: "Rascunho de nova despesa",
+    });
+    window.sessionStorage.setItem(TRANSACTION_DRAFT_STORAGE_KEY, createDraftValue);
+
+    const firstRender = render(
+      <TransactionModal
+        open
+        transactionToEdit={CREATED_EXPENSE}
+        todayDate={TODAY}
+        categoriesApi={categoriesApi}
+        transactionsApi={{ updateTransaction: vi.fn() }}
+        onClose={onClose}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Alimentação" })).toBeInTheDocument();
+    });
+
+    const amountInput = screen.getByLabelText("Valor (R$)");
+    await user.clear(amountInput);
+    await user.type(amountInput, "68,40");
+
+    const descriptionInput = screen.getByLabelText("Descrição (opcional)");
+    await user.clear(descriptionInput);
+    await user.type(descriptionInput, "Almoço editado");
+
+    expect(window.sessionStorage.getItem(editStorageKey)).toContain("68,40");
+    expect(window.sessionStorage.getItem(TRANSACTION_DRAFT_STORAGE_KEY)).toBe(
+      createDraftValue,
+    );
+
+    // Simulate reload / remount reopening the modal for the same transaction
+    firstRender.unmount();
+
+    render(
+      <TransactionModal
+        open
+        transactionToEdit={CREATED_EXPENSE}
+        todayDate={TODAY}
+        categoriesApi={categoriesApi}
+        transactionsApi={{ updateTransaction: vi.fn() }}
+        onClose={onClose}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Valor (R$)")).toHaveValue("68,40");
+    });
+    expect(screen.getByLabelText("Descrição (opcional)")).toHaveValue("Almoço editado");
+
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(
+      screen.getByRole("alertdialog", { name: "Descartar o preenchimento?" }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Descartar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem(editStorageKey)).toBeNull();
+    expect(window.sessionStorage.getItem(TRANSACTION_DRAFT_STORAGE_KEY)).toBe(
+      createDraftValue,
+    );
+  });
+
+  it("clears edit draft key on successful PATCH without affecting create draft", async () => {
+    const user = userEvent.setup();
+    const categoriesApi = createCategoriesApiMock();
+    const onSuccess = vi.fn();
+    const editStorageKey = getEditTransactionDraftStorageKey(CREATED_EXPENSE.id);
+    const createDraftValue = JSON.stringify({
+      type: "EXPENSE",
+      amount: "250,00",
+      categoryId: FOOD_CATEGORY_ID,
+      occurredAt: TODAY,
+      description: "Outro rascunho",
+    });
+    window.sessionStorage.setItem(TRANSACTION_DRAFT_STORAGE_KEY, createDraftValue);
+
+    const updateTransaction = vi.fn<TransactionsApi["updateTransaction"]>(() =>
+      Promise.resolve({
+        ...CREATED_EXPENSE,
+        amount: "72.00",
+        description: "Almoço atualizado",
+      }),
+    );
+
+    render(
+      <TransactionModal
+        open
+        transactionToEdit={CREATED_EXPENSE}
+        todayDate={TODAY}
+        categoriesApi={categoriesApi}
+        transactionsApi={{ updateTransaction }}
+        onClose={vi.fn()}
+        onSuccess={onSuccess}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Alimentação" })).toBeInTheDocument();
+    });
+
+    const amountInput = screen.getByLabelText("Valor (R$)");
+    await user.clear(amountInput);
+    await user.type(amountInput, "72,00");
+    expect(window.sessionStorage.getItem(editStorageKey)).toContain("72,00");
+
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() => {
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+    expect(window.sessionStorage.getItem(editStorageKey)).toBeNull();
+    expect(window.sessionStorage.getItem(TRANSACTION_DRAFT_STORAGE_KEY)).toBe(
+      createDraftValue,
+    );
+  });
+
+  it("closes edit modal without DiscardDraftDialog when untouched and sends explicit description: null when cleared", async () => {
+    const user = userEvent.setup();
+    const categoriesApi = createCategoriesApiMock();
+    const onClose = vi.fn();
+    const onSuccess = vi.fn();
+    const updateTransaction = vi.fn<TransactionsApi["updateTransaction"]>(() =>
+      Promise.resolve({
+        ...CREATED_EXPENSE,
+        description: null,
+      }),
+    );
+
+    const { rerender } = render(
+      <TransactionModal
+        open
+        transactionToEdit={CREATED_EXPENSE}
+        todayDate={TODAY}
+        categoriesApi={categoriesApi}
+        transactionsApi={{ updateTransaction }}
+        onClose={onClose}
+        onSuccess={onSuccess}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Alimentação" })).toBeInTheDocument();
+    });
+
+    // Clean edit modal closes immediately without confirmation
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByRole("alertdialog", { name: "Descartar o preenchimento?" }),
+    ).not.toBeInTheDocument();
+
+    // Reopen and clear description -> PATCH must send description: null
+    rerender(
+      <TransactionModal
+        open
+        transactionToEdit={CREATED_EXPENSE}
+        todayDate={TODAY}
+        categoriesApi={categoriesApi}
+        transactionsApi={{ updateTransaction }}
+        onClose={onClose}
+        onSuccess={onSuccess}
+      />,
+    );
+
+    const descriptionInput = screen.getByLabelText("Descrição (opcional)");
+    await user.clear(descriptionInput);
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() => {
+      expect(updateTransaction).toHaveBeenCalledWith(CREATED_EXPENSE.id, {
+        type: "EXPENSE",
+        amount: "45.90",
+        categoryId: FOOD_CATEGORY_ID,
+        occurredAt: TODAY,
+        description: null,
+      });
+    });
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers from PATCH network error via Tentar novamente, handles 404 in edit mode, and passes axe", async () => {
+    const user = userEvent.setup();
+    const categoriesApi = createCategoriesApiMock();
+    const onSuccess = vi.fn();
+    const editStorageKey = getEditTransactionDraftStorageKey(CREATED_EXPENSE.id);
+    let attempt = 0;
+
+    const updateTransaction = vi.fn<TransactionsApi["updateTransaction"]>(() => {
+      attempt += 1;
+      if (attempt === 1) {
+        return Promise.reject(new NetworkError());
+      }
+      if (attempt === 2) {
+        return Promise.reject(
+          new ApiError({
+            status: 404,
+            title: "Não encontrado",
+            detail: "Transação não encontrada.",
+          }),
+        );
+      }
+      return Promise.resolve({
+        ...CREATED_EXPENSE,
+        type: "INCOME",
+        category: {
+          id: SALARY_CATEGORY_ID,
+          name: "Salário/Renda",
+          iconKey: "wallet",
+        },
+        amount: "90.00",
+      });
+    });
+
+    const { container } = render(
+      <TransactionModal
+        open
+        transactionToEdit={CREATED_EXPENSE}
+        todayDate={TODAY}
+        categoriesApi={categoriesApi}
+        transactionsApi={{ updateTransaction }}
+        onClose={vi.fn()}
+        onSuccess={onSuccess}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Alimentação" })).toBeInTheDocument();
+    });
+
+    // Switch type to INCOME in edit mode -> title updates and compatible categories load
+    await user.click(screen.getByRole("radio", { name: /Receita/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: "Salário/Renda" })).toBeInTheDocument();
+    });
+    expect(screen.getByRole("heading", { name: "Editar receita" })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Categoria"), SALARY_CATEGORY_ID);
+    const amountInput = screen.getByLabelText("Valor (R$)");
+    await user.clear(amountInput);
+    await user.type(amountInput, "90,00");
+
+    // Attempt 1: NetworkError -> retryable alert preserves edited values and draft
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => {
+      expect(
+        screen.getByText("Não foi possível salvar agora. Seus dados continuam preenchidos."),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Valor (R$)")).toHaveValue("90,00");
+    expect(window.sessionStorage.getItem(editStorageKey)).toContain("90,00");
+
+    // Attempt 2: Retry returns 404 -> non-retryable message
+    await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => {
+      expect(
+        screen.getByText("Lançamento não encontrado ou já excluído."),
+      ).toBeInTheDocument();
+    });
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Attempt 3: Submit succeeds and clears edit draft
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => {
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+    expect(window.sessionStorage.getItem(editStorageKey)).toBeNull();
   });
 });

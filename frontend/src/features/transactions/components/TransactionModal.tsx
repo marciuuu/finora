@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type RefObject,
@@ -10,18 +11,27 @@ import {
 import { AlertCircle, ArrowDown, ArrowUp } from "lucide-react";
 import { Alert, Button, Dialog, Input } from "../../../shared/components";
 import type { CategoriesApi } from "../api/categoriesApi";
-import type { TransactionsApi } from "../api/transactionsApi";
+import {
+  transactionsApi as defaultTransactionsApi,
+  type TransactionsApi,
+} from "../api/transactionsApi";
 import { useCategories, type CategoriesLoadStatus } from "../hooks/useCategories";
 import {
   useCreateTransaction,
   type TransactionSubmitError,
 } from "../hooks/useCreateTransaction";
-import { useTransactionDraft } from "../hooks/useTransactionDraft";
+import {
+  useEditTransactionDraft,
+  useTransactionDraft,
+} from "../hooks/useTransactionDraft";
+import { useUpdateTransaction } from "../hooks/useUpdateTransaction";
+import { formatDecimalAmountForInput } from "../model/transactionHistoryModel";
 import {
   createTransactionFormSchema,
   extractTransactionFieldErrors,
   getTodaySaoPauloDate,
   type CategoryItem,
+  type TransactionDraft,
   type TransactionResponse,
   type TransactionType,
 } from "../model/transactionSchemas";
@@ -30,9 +40,10 @@ import { DiscardDraftDialog } from "./DiscardDraftDialog";
 export interface TransactionModalProps {
   open: boolean;
   initialType?: TransactionType;
+  transactionToEdit?: TransactionResponse | null;
   todayDate?: string;
   categoriesApi?: CategoriesApi;
-  transactionsApi?: TransactionsApi;
+  transactionsApi?: Partial<TransactionsApi>;
   generateIdempotencyKey?: () => string;
   onClose: () => void;
   onSuccess: (transaction: TransactionResponse) => void;
@@ -219,9 +230,20 @@ function SubmitErrorAlert({
   );
 }
 
+function toEditFormValues(transaction: TransactionResponse): TransactionDraft {
+  return {
+    type: transaction.type,
+    amount: formatDecimalAmountForInput(transaction.amount),
+    categoryId: transaction.category.id,
+    occurredAt: transaction.occurredAt,
+    description: transaction.description ?? "",
+  };
+}
+
 export function TransactionModal({
   open,
   initialType = "EXPENSE",
+  transactionToEdit = null,
   todayDate: explicitTodayDate,
   categoriesApi,
   transactionsApi,
@@ -229,25 +251,74 @@ export function TransactionModal({
   onClose,
   onSuccess,
 }: TransactionModalProps) {
+  const isEditing = transactionToEdit !== null;
   const todayDate = explicitTodayDate ?? getTodaySaoPauloDate();
-  const { draft, isDirty, updateField, setType, resetDraft } = useTransactionDraft({
+
+  const {
+    draft,
+    isDirty: isCreateDirty,
+    updateField: updateDraftField,
+    setType: setDraftType,
+    resetDraft,
+  } = useTransactionDraft({
     initialType,
     todayDate,
   });
+
+  const editBaseline = useMemo<TransactionDraft | null>(
+    () => (transactionToEdit ? toEditFormValues(transactionToEdit) : null),
+    [transactionToEdit],
+  );
+
+  const editDraft = useEditTransactionDraft({
+    transactionId: open && transactionToEdit ? transactionToEdit.id : null,
+    baseline: open && editBaseline ? editBaseline : null,
+  });
+
+  const activeValues = isEditing && editDraft.draft ? editDraft.draft : draft;
+  const isDirty = isEditing ? editDraft.isDirty : isCreateDirty;
+
   const {
     status: categoriesStatus,
     items: categories,
     reload: reloadCategories,
   } = useCategories({
-    type: draft.type,
+    type: activeValues.type,
     enabled: open,
     api: categoriesApi,
   });
-  const { isSubmitting, submitError, submit, resetError, resetIntent } =
-    useCreateTransaction({
-      api: transactionsApi,
-      generateIdempotencyKey,
-    });
+
+  const createTransactionFn = transactionsApi?.createTransaction;
+  const createApi = useMemo(
+    () =>
+      createTransactionFn
+        ? { createTransaction: createTransactionFn }
+        : defaultTransactionsApi,
+    [createTransactionFn],
+  );
+  const updateTransactionFn = transactionsApi?.updateTransaction;
+  const updateApi = useMemo(
+    () =>
+      updateTransactionFn
+        ? { updateTransaction: updateTransactionFn }
+        : defaultTransactionsApi,
+    [updateTransactionFn],
+  );
+
+  const createMutation = useCreateTransaction({
+    api: createApi,
+    generateIdempotencyKey,
+  });
+  const updateMutation = useUpdateTransaction({
+    api: updateApi,
+  });
+
+  const isSubmitting = isEditing
+    ? updateMutation.isSubmitting
+    : createMutation.isSubmitting;
+  const submitError = isEditing
+    ? updateMutation.submitError
+    : createMutation.submitError;
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isDiscardDialogOpen, setIsDiscardDialogOpen] = useState(false);
@@ -256,6 +327,33 @@ export function TransactionModal({
   const categoryRef = useRef<HTMLSelectElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLInputElement>(null);
+
+  function updateActiveField<K extends keyof TransactionDraft>(
+    field: K,
+    value: TransactionDraft[K],
+  ): void {
+    if (isEditing) {
+      editDraft.updateField(field, value);
+      return;
+    }
+    updateDraftField(field, value);
+  }
+
+  function updateActiveType(nextType: TransactionType): void {
+    if (isEditing) {
+      editDraft.setType(nextType);
+      return;
+    }
+    setDraftType(nextType);
+  }
+
+  function resetActiveError(): void {
+    if (isEditing) {
+      updateMutation.resetError();
+      return;
+    }
+    createMutation.resetError();
+  }
 
   function focusFirstInvalidField(errors: Readonly<Record<string, string>>): void {
     if (errors.amount) {
@@ -287,7 +385,8 @@ export function TransactionModal({
       return;
     }
     setFieldErrors({});
-    resetIntent();
+    createMutation.resetIntent();
+    updateMutation.resetError();
     onClose();
   }
 
@@ -302,29 +401,51 @@ export function TransactionModal({
   function handleConfirmDiscard(): void {
     setIsDiscardDialogOpen(false);
     setFieldErrors({});
-    resetDraft();
-    resetIntent();
+    if (!isEditing) {
+      resetDraft();
+      createMutation.resetIntent();
+    } else {
+      editDraft.clearDraft();
+      updateMutation.resetError();
+    }
     onClose();
   }
 
   function handleReviewData(): void {
-    resetError();
+    resetActiveError();
     amountRef.current?.focus();
   }
 
   async function executeSubmit(): Promise<void> {
     const schema = createTransactionFormSchema(todayDate);
-    const parsed = schema.safeParse(draft);
+    const parsed = schema.safeParse(activeValues);
     if (!parsed.success) {
       const nextErrors = extractTransactionFieldErrors(parsed.error);
       setFieldErrors(nextErrors);
-      resetError();
+      resetActiveError();
       focusFirstInvalidField(nextErrors);
       return;
     }
 
     setFieldErrors({});
-    const created = await submit(parsed.data);
+
+    if (transactionToEdit) {
+      const updated = await updateMutation.update(transactionToEdit.id, {
+        type: parsed.data.type,
+        amount: parsed.data.amount,
+        categoryId: parsed.data.categoryId,
+        occurredAt: parsed.data.occurredAt,
+        description: parsed.data.description ?? null,
+      });
+      if (updated) {
+        editDraft.clearDraft();
+        setFieldErrors({});
+        onSuccess(updated);
+      }
+      return;
+    }
+
+    const created = await createMutation.submit(parsed.data);
     if (created) {
       resetDraft();
       setFieldErrors({});
@@ -337,8 +458,18 @@ export function TransactionModal({
     void executeSubmit();
   }
 
-  const modalTitle = draft.type === "EXPENSE" ? "Nova despesa" : "Nova receita";
-  const submitLabel = draft.type === "EXPENSE" ? "Salvar despesa" : "Salvar receita";
+  const modalTitle = isEditing
+    ? activeValues.type === "EXPENSE"
+      ? "Editar despesa"
+      : "Editar receita"
+    : activeValues.type === "EXPENSE"
+      ? "Nova despesa"
+      : "Nova receita";
+  const submitLabel = isEditing
+    ? "Salvar alterações"
+    : activeValues.type === "EXPENSE"
+      ? "Salvar despesa"
+      : "Salvar receita";
 
   return (
     <>
@@ -351,10 +482,10 @@ export function TransactionModal({
       >
         <form onSubmit={handleFormSubmit} noValidate className="space-y-4">
           <TransactionTypeSelector
-            value={draft.type}
+            value={activeValues.type}
             disabled={isSubmitting}
             onChange={(nextType) => {
-              setType(nextType);
+              updateActiveType(nextType);
               setFieldErrors((current) => {
                 const next = { ...current };
                 delete next.categoryId;
@@ -370,9 +501,9 @@ export function TransactionModal({
             inputMode="decimal"
             placeholder="0,00"
             className="tabular-nums"
-            value={draft.amount}
+            value={activeValues.amount}
             onChange={(event) => {
-              updateField("amount", event.target.value);
+              updateActiveField("amount", event.target.value);
             }}
             error={fieldErrors.amount}
             disabled={isSubmitting}
@@ -380,13 +511,13 @@ export function TransactionModal({
 
           <CategorySelectField
             selectRef={categoryRef}
-            value={draft.categoryId}
+            value={activeValues.categoryId}
             items={categories}
             status={categoriesStatus}
             disabled={isSubmitting}
             error={fieldErrors.categoryId}
             onChange={(categoryId) => {
-              updateField("categoryId", categoryId);
+              updateActiveField("categoryId", categoryId);
             }}
             onRetry={reloadCategories}
           />
@@ -397,9 +528,9 @@ export function TransactionModal({
             name="occurredAt"
             type="date"
             max={todayDate}
-            value={draft.occurredAt}
+            value={activeValues.occurredAt}
             onChange={(event) => {
-              updateField("occurredAt", event.target.value);
+              updateActiveField("occurredAt", event.target.value);
             }}
             error={fieldErrors.occurredAt}
             disabled={isSubmitting}
@@ -410,9 +541,9 @@ export function TransactionModal({
             label="Descrição (opcional)"
             name="description"
             type="text"
-            value={draft.description}
+            value={activeValues.description}
             onChange={(event) => {
-              updateField("description", event.target.value);
+              updateActiveField("description", event.target.value);
             }}
             error={fieldErrors.description}
             disabled={isSubmitting}

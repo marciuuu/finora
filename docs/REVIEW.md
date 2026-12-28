@@ -532,3 +532,22 @@ Nenhum.
 Veredito: APROVADO
 
 M-01 resolvido após inspeção estática dos arquivos atuais indicados pelo usuário. Não executei testes, lint ou build; validação reportada pelo usuário.
+
+## T-13 — Histórico, filtros, edição e exclusão
+
+- **Escopo:** diff da T-13 em `frontend/src/`, contratos conferidos com `docs/TASKS.md` (T-13), `docs/SPEC.md` (RF-05, RF-07 a RF-10, CA-09), `docs/DESIGN.md` e `TransactionController`. Nenhum comando npm foi executado.
+- **Achados:**
+
+### Crítico
+
+Nenhum.
+
+### Médio
+
+- **M-01 — [RESOLVIDO]** `frontend/src/features/transactions/hooks/useTransactionDraft.ts` — O rascunho de edição agora usa uma chave `sessionStorage` própria por ID da transação, sem alterar a chave do rascunho de criação. A restauração após remontagem, o isolamento entre transações e o descarte/salvamento bem-sucedido com limpeza apenas da chave de edição estão cobertos em `useTransactionDraft.test.ts` e `TransactionModal.test.tsx`. Inspeção estática confirmou os caminhos de persistência e limpeza; nenhum comando npm foi executado.
+
+### Sugestão
+
+Nenhum.
+
+**Veredito: APROVADO** — M-01 está resolvido: chaves isoladas por transação e do rascunho de criação; restauração após remontagem; remoção ao descartar e após PATCH bem-sucedido. Os testes adicionados verificam esses fluxos, mas não foram executados nesta revisão. Contratos HTTP conferem com o controller: GET usa page 0-based; PATCH envia todos os campos e `description: null` explícito; DELETE resolve em 204. O hook de listagem cancela requisições e descarta respostas obsoletas; não identifiquei regressão concreta no Dashboard. Nenhum comando npm foi executado.
