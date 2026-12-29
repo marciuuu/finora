@@ -20,17 +20,13 @@ O **Finora** não tem pretensão comercial nem objetivo de substituir produtos c
 
 ## Capturas de tela
 
-> **Nota:** o diretório [`docs/screenshots/`](docs/screenshots/) está reservado para as capturas finais da aplicação (`landing.png`, `dashboard.png`, `transactions.png` e `register.png`), mas ainda não contém arquivos de imagem neste commit. Assim que as imagens forem adicionadas em `docs/screenshots/`, basta descomentar a tabela abaixo.
-
-<!--
-| Landing Page | Painel Financeiro |
+| Landing Page (`/`) | Painel Financeiro (`/dashboard`) |
 | :---: | :---: |
-| ![Landing Page do Finora](docs/screenshots/landing.png) | ![Painel Financeiro mensal](docs/screenshots/dashboard.png) |
+| ![Landing Page do Finora com preview interativo em BRL](docs/screenshots/landing.png) | ![Painel Financeiro mensal com KPIs, gráfico Donut e últimas movimentações](docs/screenshots/dashboard.png) |
 
-| Movimentações | Cadastro de Conta |
+| Movimentações (`/transactions`) | Cadastro de Conta (`/register`) |
 | :---: | :---: |
-| ![Histórico de Movimentações com filtros](docs/screenshots/transactions.png) | ![Tela de cadastro de conta](docs/screenshots/register.png) |
--->
+| ![Histórico de Movimentações com filtros e agrupamento por data](docs/screenshots/transactions.png) | ![Tela de cadastro de conta do Finora](docs/screenshots/register.png) |
 
 ---
 
