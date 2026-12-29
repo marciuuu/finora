@@ -6,6 +6,7 @@ import { axe } from "vitest-axe";
 import type { AuthApi } from "../features/auth/api/authApi";
 import { AuthProvider } from "../features/auth/hooks/AuthProvider";
 import type { AuthResponse } from "../features/auth/model/authSchemas";
+import { ApiError } from "../shared/api/problemDetail";
 import { AppLayout } from "./AppLayout";
 import { AppRoutes } from "./AppRouter";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -25,6 +26,20 @@ function createAuthenticatedApi(): AuthApi {
     login: vi.fn<AuthApi["login"]>(() => Promise.resolve(AUTH_RESPONSE)),
     register: vi.fn<AuthApi["register"]>(() => Promise.resolve(AUTH_RESPONSE)),
     refresh: vi.fn<AuthApi["refresh"]>(() => Promise.resolve(AUTH_RESPONSE)),
+    logout: vi.fn<AuthApi["logout"]>(() => Promise.resolve(undefined)),
+    getMe: vi.fn<AuthApi["getMe"]>(() => Promise.resolve(AUTH_RESPONSE.user)),
+  };
+}
+
+function createUnauthenticatedApi(): AuthApi {
+  return {
+    login: vi.fn<AuthApi["login"]>(() => Promise.resolve(AUTH_RESPONSE)),
+    register: vi.fn<AuthApi["register"]>(() => Promise.resolve(AUTH_RESPONSE)),
+    refresh: vi.fn<AuthApi["refresh"]>(() =>
+      Promise.reject(
+        new ApiError({ status: 401, title: "Não autorizado", detail: "Sem sessão." }),
+      ),
+    ),
     logout: vi.fn<AuthApi["logout"]>(() => Promise.resolve(undefined)),
     getMe: vi.fn<AuthApi["getMe"]>(() => Promise.resolve(AUTH_RESPONSE.user)),
   };
@@ -132,6 +147,45 @@ describe("App shell, layout, routing, and ErrorBoundary", () => {
     expect(screen.getByRole("navigation", { name: "Navegação principal" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Navegação inferior" })).toBeInTheDocument();
 
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("renders LandingPage at / when unauthenticated and passes axe", async () => {
+    const api = createUnauthenticatedApi();
+    const { container } = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <AuthProvider api={api}>
+          <AppRoutes />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "Seu dinheiro, finalmente organizado." }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/login");
+    expect(screen.getByRole("link", { name: /Começar agora/i })).toHaveAttribute(
+      "href",
+      "/register",
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("renders Dashboard at /dashboard when authenticated and passes axe", async () => {
+    const api = createAuthenticatedApi();
+    const { container } = render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <AuthProvider api={api}>
+          <AppRoutes />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Painel financeiro" })).toBeInTheDocument();
+    });
     expect(await axe(container)).toHaveNoViolations();
   });
 });

@@ -1,9 +1,11 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { motion, type HTMLMotionProps } from "motion/react";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps
+  extends Omit<HTMLMotionProps<"button">, "children"> {
   variant?: ButtonVariant;
   isLoading?: boolean;
   loadingText?: string;
@@ -40,11 +42,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const widthClass = fullWidth ? "w-full" : "";
 
   return (
-    <button
+    <motion.button
       ref={ref}
       type={type}
       disabled={isDisabled}
       aria-busy={isLoading ? "true" : undefined}
+      whileTap={isDisabled || variant !== "primary" ? undefined : { scale: 0.98 }}
+      transition={{ duration: 0.12 }}
       className={[
         "inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-full px-6 py-3 text-body font-semibold transition-colors",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
@@ -65,6 +69,6 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ) : (
         children
       )}
-    </button>
+    </motion.button>
   );
 });

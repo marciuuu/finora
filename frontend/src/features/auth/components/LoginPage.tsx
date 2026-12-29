@@ -87,10 +87,10 @@ export function LoginPage() {
     <AuthPageShell
       title="Acesse sua conta"
       subtitle="Organize suas finanças de um jeito simples e seguro."
-      footer={
+      switchPrompt={
         <Link
           to="/register"
-          className="inline-flex min-h-12 items-center justify-center rounded-full px-5 py-3 text-body-sm font-semibold text-primary transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          className="inline-flex min-h-12 items-center justify-center rounded-full px-5 py-2.5 text-body-sm font-semibold text-primary-strong underline decoration-border-subtle underline-offset-4 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           Ainda não tem conta? Criar conta
         </Link>

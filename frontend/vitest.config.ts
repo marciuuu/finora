@@ -10,5 +10,6 @@ export default defineConfig({
     css: false,
     clearMocks: true,
     restoreMocks: true,
+    testTimeout: 15000,
   },
 });

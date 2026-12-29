@@ -1,5 +1,5 @@
 import { useRef, useState, type SyntheticEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { Alert, Button, Input } from "../../../shared/components";
 import { useAuth } from "../hooks/useAuth";
 import {
@@ -10,10 +10,10 @@ import {
 import { registerFormSchema } from "../model/authSchemas";
 import { AuthPageShell } from "./AuthPageShell";
 import { PasswordInput } from "./PasswordInput";
+import { SuccessConfirmationView } from "./SuccessConfirmationView";
 
 export function RegisterPage() {
   const { status, register } = useAuth();
-  const navigate = useNavigate();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -21,13 +21,25 @@ export function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitFeedback, setSubmitFeedback] = useState<AuthFormFeedback | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [registrationComplete, setRegistrationComplete] = useState(false);
 
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
+  if (registrationComplete) {
+    return (
+      <SuccessConfirmationView
+        title="Conta criada com sucesso"
+        subtitle="Tudo pronto para acompanhar suas receitas, despesas e categorias em um só lugar."
+        actionLabel="Ir para o painel"
+        actionTo="/dashboard"
+      />
+    );
+  }
+
   if (status === "authenticated") {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   function focusFirstInvalidField(errors: Record<string, string>): void {
@@ -56,7 +68,7 @@ export function RegisterPage() {
 
     try {
       await register(parsed.data);
-      void navigate("/", { replace: true });
+      setRegistrationComplete(true);
     } catch (error) {
       const feedback = mapAuthSubmitError(error, "register");
       setSubmitFeedback(feedback);
@@ -78,10 +90,10 @@ export function RegisterPage() {
     <AuthPageShell
       title="Crie sua conta"
       subtitle="Organize suas finanças de um jeito simples e seguro."
-      footer={
+      switchPrompt={
         <Link
           to="/login"
-          className="inline-flex min-h-12 items-center justify-center rounded-full px-5 py-3 text-body-sm font-semibold text-primary transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          className="inline-flex min-h-12 items-center justify-center rounded-full px-5 py-2.5 text-body-sm font-semibold text-primary-strong underline decoration-border-subtle underline-offset-4 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           Já tenho uma conta
         </Link>

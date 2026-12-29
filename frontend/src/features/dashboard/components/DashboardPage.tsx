@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Plus,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { AppLayout } from "../../../app/AppLayout";
 import { Alert, Button } from "../../../shared/components";
 import {
@@ -99,14 +100,16 @@ function HeroAddExpenseButton({
   onAddExpense?: () => void;
 }) {
   return (
-    <button
+    <motion.button
       type="button"
+      whileTap={{ scale: 0.98 }}
+      transition={{ duration: 0.12 }}
       onClick={onAddExpense}
       className="inline-flex min-h-12 min-w-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-cta-on-hero px-5 py-3 text-body-sm font-semibold text-cta-on-hero-text transition-colors hover:bg-cta-on-hero-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring-on-hero sm:w-auto"
     >
       <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
       <span>Adicionar despesa</span>
-    </button>
+    </motion.button>
   );
 }
 
@@ -247,14 +250,25 @@ function DashboardContent({
 
   return (
     <div className="space-y-6">
-      <SummaryKpiGrid
-        balance={summary.balance}
-        totalIncome={summary.totalIncome}
-        totalExpense={summary.totalExpense}
-        onAddExpense={onAddExpense}
-      />
+      <motion.div
+        initial={{ opacity: 0.92, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: "easeOut" }}
+      >
+        <SummaryKpiGrid
+          balance={summary.balance}
+          totalIncome={summary.totalIncome}
+          totalExpense={summary.totalExpense}
+          onAddExpense={onAddExpense}
+        />
+      </motion.div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
+      <motion.div
+        initial={{ opacity: 0.92, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.26, delay: 0.05, ease: "easeOut" }}
+        className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start"
+      >
         <CategorySummaryList
           items={summary.expensesByCategory}
           totalExpense={summary.totalExpense}
@@ -268,7 +282,7 @@ function DashboardContent({
           onRetry={onRetryRecent}
           onAddExpense={onAddExpense}
         />
-      </div>
+      </motion.div>
     </div>
   );
 }

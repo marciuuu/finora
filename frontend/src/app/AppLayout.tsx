@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowLeftRight, Home, LogOut } from "lucide-react";
-import { NavLink } from "react-router-dom";
+import { motion } from "motion/react";
+import { NavLink, useLocation } from "react-router-dom";
 
 export interface AppLayoutProps {
   children: ReactNode;
@@ -48,6 +49,15 @@ function BrandWordmark() {
 }
 
 export function AppLayout({ children, userName, onLogout }: AppLayoutProps) {
+  const { pathname } = useLocation();
+
+  function isNavItemActive(to: string, navLinkActive: boolean): boolean {
+    if (to === "/") {
+      return navLinkActive || pathname === "/dashboard";
+    }
+    return navLinkActive;
+  }
+
   return (
     <div className="flex min-h-dvh bg-bg text-text-primary">
       <a
@@ -75,7 +85,7 @@ export function AppLayout({ children, userName, onLogout }: AppLayoutProps) {
                 [
                   "flex min-h-12 items-center gap-3 rounded-full px-4 py-3 text-body-sm font-semibold transition-colors",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-                  isActive
+                  isNavItemActive(item.to, isActive)
                     ? "bg-surface-subtle text-primary-strong ring-1 ring-border-subtle"
                     : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
                 ].join(" ")
@@ -139,7 +149,13 @@ export function AppLayout({ children, userName, onLogout }: AppLayoutProps) {
           id="main-content"
           className="mx-auto w-full max-w-6xl flex-1 px-5 pb-24 pt-6 md:px-8 md:pb-12 md:pt-4"
         >
-          {children}
+          <motion.div
+            initial={{ opacity: 0.94, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+          >
+            {children}
+          </motion.div>
         </main>
       </div>
 
@@ -157,7 +173,7 @@ export function AppLayout({ children, userName, onLogout }: AppLayoutProps) {
                 [
                   "flex min-h-12 items-center justify-center gap-2 rounded-full px-4 py-2 text-body-sm font-semibold transition-colors",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-                  isActive
+                  isNavItemActive(item.to, isActive)
                     ? "bg-surface-subtle text-primary-strong ring-1 ring-border-subtle"
                     : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
                 ].join(" ")

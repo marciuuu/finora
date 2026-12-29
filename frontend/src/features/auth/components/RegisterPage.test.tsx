@@ -42,7 +42,8 @@ function renderRegister(api: AuthApi) {
         <Routes>
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/login" element={<h1>Acesse sua conta</h1>} />
-          <Route path="/" element={<h1>Painel financeiro</h1>} />
+          <Route path="/" element={<h1>Landing Finora</h1>} />
+          <Route path="/dashboard" element={<h1>Painel financeiro</h1>} />
         </Routes>
       </AuthProvider>
     </MemoryRouter>,
@@ -144,6 +145,14 @@ describe("RegisterPage (TDD)", () => {
     await user.click(screen.getByRole("button", { name: "Tentar novamente" }));
 
     await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "Conta criada com sucesso" }),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Ir para o painel/i }));
+
+    await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Painel financeiro" })).toBeInTheDocument();
     });
 
@@ -179,6 +188,14 @@ describe("RegisterPage (TDD)", () => {
     expect(loadingButton).toHaveAttribute("aria-busy", "true");
 
     resolveRegister?.(AUTH_RESPONSE);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "Conta criada com sucesso" }),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Ir para o painel/i }));
+
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Painel financeiro" })).toBeInTheDocument();
     });

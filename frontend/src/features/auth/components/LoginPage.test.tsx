@@ -67,6 +67,10 @@ describe("LoginPage (TDD)", () => {
       expect(screen.getByRole("heading", { name: "Acesse sua conta" })).toBeInTheDocument();
     });
 
+    const closeLink = screen.getByRole("link", { name: "Voltar para a página inicial" });
+    expect(closeLink).toHaveAttribute("href", "/");
+    expect(closeLink.className).toContain("min-h-12");
+
     expect(await axe(container)).toHaveNoViolations();
 
     const emailInput = screen.getByLabelText("E-mail");
